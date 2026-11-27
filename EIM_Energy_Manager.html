@@ -1,0 +1,1316 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EIM Energy Manager - Gestion Énergie & Eau</title>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'eim-bg': '#F8FAFC',
+                        'eim-primary': '#3B82F6',
+                        'eim-success': '#10B981',
+                        'eim-warning': '#F59E0B',
+                        'eim-danger': '#EF4444',
+                        'eim-muted': '#64748B',
+                        'eim-border': '#E2E8F0',
+                        'eim-text': '#1E293B'
+                    }
+                }
+            }
+        };
+    </script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        [data-theme="dark"] {
+            color-scheme: dark;
+        }
+        .sidebar-compact { width: 72px; }
+        .sidebar-expanded { width: 256px; }
+        .chart-container { position: relative; height: 300px; }
+        .tooltip-bottom { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); }
+        .fade-in { animation: fadeIn 0.3s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .btn-eim {
+            padding: 0.5rem 1rem;
+            border-radius: 0.75rem;
+            font-weight: 500;
+            transition: background-color 0.2s ease, color 0.2s ease;
+            font-size: 0.875rem;
+        }
+        .btn-primary {
+            background-color: #3B82F6;
+            color: white;
+        }
+        .btn-primary:hover {
+            background-color: #2563EB;
+        }
+        .btn-secondary {
+            border: 1px solid #E2E8F0;
+            background-color: white;
+            color: inherit;
+        }
+        .btn-secondary:hover {
+            background-color: rgba(148, 163, 184, 0.1);
+        }
+        .btn-danger {
+            background-color: #EF4444;
+            color: white;
+        }
+        .btn-danger:hover {
+            background-color: #DC2626;
+        }
+        .card-eim {
+            background-color: white;
+            color: inherit;
+            border-radius: 1rem;
+            border: 1px solid #E2E8F0;
+            padding: 1rem;
+        }
+        [data-theme="dark"] .card-eim {
+            background-color: #0f172a;
+            border-color: #334155;
+        }
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background-color: rgba(0, 0, 0, 0.4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+        }
+    </style>
+</head>
+<body class="bg-eim-bg dark:bg-slate-950 text-eim-text dark:text-white transition-colors duration-300">
+    <div id="app"></div>
+
+    <script>
+        // ===== STATE MANAGEMENT =====
+        const state = {
+            profile: localStorage.getItem('eim_profile') || 'usager',
+            darkMode: localStorage.getItem('eim_dark') === '1',
+            sidebarOpen: true,
+            mobileMenuOpen: false,
+            currentPage: 'dashboard',
+            modals: {
+                signalPane: false,
+                reportIntervention: false,
+                confirmDelete: false,
+                exportSuccess: false
+            }
+        };
+
+        // ===== MOCK DATA =====
+        const mockData = {
+            usager: {
+                name: 'Jean Rakoto',
+                phone: '+261 32 12 34 567',
+                abonnement: {
+                    id: 1,
+                    forfait: 'Éclairage Basic',
+                    kwhTotal: 10,
+                    kwhUsed: 6.5,
+                    kwhRemaining: 3.5,
+                    waterUsageToday: 1.8,
+                    waterPreviousDay: 2.1,
+                    price: 5000,
+                    daysLeft: 12
+                },
+                recentTransactions: [
+                    { date: '2026-06-03', amount: 5000, mode: 'Mvola', status: 'validée' },
+                    { date: '2026-06-01', amount: 10000, mode: 'Orange Money', status: 'validée' },
+                    { date: '2026-05-29', amount: 5000, mode: 'Carte', status: 'validée' }
+                ],
+                alerts: [
+                    { id: 1, type: 'électricité', message: 'Consommation élevée détectée', level: 'warning' },
+                    { id: 2, type: 'eau', message: 'Fuite possible détectée', level: 'danger' }
+                ],
+                consumption: {
+                    labels: ['6h', '9h', '12h', '15h', '18h', '21h'],
+                    energyData: [0.2, 0.35, 0.5, 0.45, 0.6, 0.4],
+                    waterData: [0.1, 0.15, 0.2, 0.18, 0.25, 0.15],
+                    trend: 'hausse',
+                    ecoScore: 'orange'
+                }
+            },
+            pme: {
+                name: 'Commerce Beta SARL',
+                zones: [
+                    { name: 'Atelier', seuil: 2.5, waterSeuil: 1.2, current: 1.8, water: 0.9 },
+                    { name: 'Bureau', seuil: 1.0, waterSeuil: 0.8, current: 0.6, water: 0.3 },
+                    { name: 'Stock', seuil: 0.5, waterSeuil: 0.4, current: 0.3, water: 0.1 }
+                ],
+                alerts: [
+                    { zone: 'Atelier', level: 'danger', message: 'Dépassement seuil énergie' },
+                    { zone: 'Bureau', level: 'warning', message: 'Consommation eau anormale' }
+                ]
+            },
+            technicien: {
+                name: 'Marc Dupont',
+                interventions: [
+                    { id: 1, equipment: 'Compteur 001', type: 'Coupure électricité', status: 'en_cours', priority: 'haute', date: '2026-06-03' },
+                    { id: 2, equipment: 'Pompe réseau', type: 'Fuite eau', status: 'nouvelle', priority: 'critique', date: '—' }
+                ],
+                alerts: [
+                    { id: 1, lat: -18.87, lng: 47.51, type: 'électricité', status: 'urgent', title: 'Coupure Zone A' },
+                    { id: 2, lat: -18.88, lng: 47.52, type: 'eau', status: 'normal', title: 'Fuite canalisation' },
+                    { id: 3, lat: -18.86, lng: 47.50, type: 'électricité', status: 'maintenance', title: 'Inspection prévue' }
+                ]
+            },
+            gestionnaire: {
+                name: 'Admin Gestion',
+                kpis: {
+                    openOutages: 5,
+                    slaRate: '92%',
+                    activeSubscribers: 1240,
+                    waterAlerts: 8
+                },
+                outages: [
+                    { id: 1, num: 'PAN-001', desc: 'Coupure secteur A', status: 'ouverte', priority: 'haute', type: 'électricité', slaHours: 8, elapsed: 3 },
+                    { id: 2, num: 'PAN-002', desc: 'Fuite canalisation', status: 'en_cours', priority: 'moyenne', type: 'eau', slaHours: 24, elapsed: 5 },
+                    { id: 3, num: 'PAN-003', desc: 'Batterie faible', status: 'résolue', priority: 'basse', type: 'électricité', slaHours: 48, elapsed: 12 }
+                ],
+                alerts: [
+                    { id: 1, type: 'électricité', level: 'critical', msg: 'Coupure detectée' },
+                    { id: 2, type: 'eau', level: 'warning', msg: 'Dépassement seuil' }
+                ]
+            },
+            autorite: {
+                name: 'Autorité Régionale',
+                kpis: {
+                    energySaved: '12.4 t CO₂',
+                    waterSaved: '8500 m³',
+                    cutoffRate: '2.1%'
+                },
+                sectors: [
+                    { id: 1, name: 'Secteur Nord', status: 'repair', lat: -18.85, lng: 47.50 },
+                    { id: 2, name: 'Secteur Centre', status: 'normal', lat: -18.87, lng: 47.52 },
+                    { id: 3, name: 'Secteur Sud', status: 'maintenance', lat: -18.89, lng: 47.51 }
+                ]
+            }
+        };
+
+        const profileConfig = {
+            usager: {
+                label: 'Usager Simple',
+                pages: [
+                    { id: 'dashboard', label: 'Tableau de bord', icon: 'LayoutDashboard' },
+                    { id: 'payments', label: 'Paiements', icon: 'Wallet' },
+                    { id: 'consumption', label: 'Consommation', icon: 'Activity' },
+                    { id: 'forfaits', label: 'Forfaits', icon: 'Package' },
+                    { id: 'transactions', label: 'Transactions', icon: 'Receipt' },
+                    { id: 'settings', label: 'Paramètres', icon: 'Settings' }
+                ]
+            },
+            pme: {
+                label: 'Usager PME',
+                pages: [
+                    { id: 'dashboard', label: 'Tableau de bord', icon: 'LayoutDashboard' },
+                    { id: 'payments', label: 'Paiements', icon: 'Wallet' },
+                    { id: 'consumption', label: 'Consommation', icon: 'Activity' },
+                    { id: 'forfaits', label: 'Forfaits', icon: 'Package' },
+                    { id: 'zones', label: 'Alertes multi-zones', icon: 'Layers' },
+                    { id: 'schedules', label: 'Plages horaires', icon: 'Clock' },
+                    { id: 'settings', label: 'Paramètres', icon: 'Settings' }
+                ]
+            },
+            technicien: {
+                label: 'Technicien',
+                pages: [
+                    { id: 'dashboard', label: 'Tableau de bord', icon: 'LayoutDashboard' },
+                    { id: 'intervention', label: 'Expliquer intervention', icon: 'Wrench' },
+                    { id: 'interventions', label: 'Interventions en cours', icon: 'ListChecks' },
+                    { id: 'alerts', label: 'Alertes (carte)', icon: 'MapPin' },
+                    { id: 'settings', label: 'Paramètres', icon: 'Settings' }
+                ]
+            },
+            gestionnaire: {
+                label: 'Gestionnaire',
+                pages: [
+                    { id: 'dashboard', label: 'Tableau de bord', icon: 'LayoutDashboard' },
+                    { id: 'alerts', label: 'Voir alertes', icon: 'Bell' },
+                    { id: 'outages', label: 'Gérer pannes', icon: 'AlertTriangle' },
+                    { id: 'subscribers', label: 'Abonnés', icon: 'Users' },
+                    { id: 'payg', label: 'PAYG', icon: 'ToggleRight' },
+                    { id: 'settings', label: 'Paramètres', icon: 'Settings' }
+                ]
+            },
+            autorite: {
+                label: 'Autorité',
+                pages: [
+                    { id: 'dashboard', label: 'Tableau de bord', icon: 'LayoutDashboard' },
+                    { id: 'impact', label: 'Rapport d\'impact', icon: 'FileText' },
+                    { id: 'export', label: 'Exporter données', icon: 'Download' },
+                    { id: 'map', label: 'Plan régional', icon: 'Map' },
+                    { id: 'settings', label: 'Paramètres', icon: 'Settings' }
+                ]
+            }
+        };
+
+        // ===== UTILITY FUNCTIONS =====
+        function setState(updates) {
+            Object.assign(state, updates);
+            localStorage.setItem('eim_profile', state.profile);
+            localStorage.setItem('eim_dark', state.darkMode ? '1' : '0');
+            document.documentElement.setAttribute('data-theme', state.darkMode ? 'dark' : 'light');
+            render();
+        }
+
+        function showAlert(msg, type = 'success') {
+            const color = type === 'success' ? 'bg-eim-success' : 'bg-eim-danger';
+            const div = document.createElement('div');
+            div.className = `fixed top-4 right-4 ${color} text-white px-6 py-3 rounded-lg shadow-lg fade-in z-50`;
+            div.textContent = msg;
+            document.body.appendChild(div);
+            setTimeout(() => div.remove(), 3000);
+        }
+
+        function formatCurrency(value) {
+            return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'MGA' }).format(value);
+        }
+
+        function formatDate(date) {
+            return new Date(date).toLocaleDateString('fr-FR');
+        }
+
+        // ===== PAGE COMPONENTS =====
+        const pages = {
+            // ===== USAGER PAGES =====
+            usager_dashboard: () => {
+                const data = mockData.usager;
+                return `
+                    <div class="space-y-6">
+                        <h2 class="text-3xl font-bold">Tableau de bord</h2>
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div class="card-eim">
+                                <h3 class="font-semibold mb-3">Forfait en cours</h3>
+                                <p class="text-sm text-eim-muted mb-2">${data.abonnement.forfait}</p>
+                                <p class="text-2xl font-bold text-eim-primary">${data.abonnement.kwhRemaining.toFixed(1)} kWh</p>
+                                <div class="mt-3 bg-slate-200 rounded-full h-3">
+                                    <div class="bg-eim-primary h-full rounded-full" style="width: ${(data.abonnement.kwhRemaining / data.abonnement.kwhTotal * 100)}%"></div>
+                                </div>
+                                <p class="text-xs text-eim-muted mt-2">Estimation: ${data.abonnement.daysLeft} jours restants</p>
+                                <button class="btn-eim btn-primary w-full mt-4" onclick="setState({modals: {...state.modals, signalPane: true}})">Signaler une panne</button>
+                            </div>
+                            
+                            <div class="card-eim">
+                                <h3 class="font-semibold mb-3">Consommation eau</h3>
+                                <p class="text-sm text-eim-muted mb-2">Aujourd'hui</p>
+                                <p class="text-2xl font-bold text-eim-success">${data.abonnement.waterUsageToday.toFixed(1)} m³</p>
+                                <p class="text-xs text-eim-muted mt-2">${((data.abonnement.waterUsageToday - data.abonnement.waterPreviousDay) / data.abonnement.waterPreviousDay * 100).toFixed(0)}% vs hier</p>
+                            </div>
+                        </div>
+                        
+                        <div class="card-eim">
+                            <h3 class="font-semibold mb-4">Consommation temps réel (kW)</h3>
+                            <div class="chart-container">
+                                <canvas id="consumptionChart"></canvas>
+                            </div>
+                        </div>
+                        
+                        <div class="card-eim">
+                            <h3 class="font-semibold mb-4">Dernières transactions</h3>
+                            <table class="w-full text-sm">
+                                <thead><tr class="border-b"><th class="text-left py-2">Date</th><th class="text-left">Montant</th><th class="text-left">Mode</th><th class="text-left">Statut</th></tr></thead>
+                                <tbody>
+                                    ${data.recentTransactions.map(t => `
+                                        <tr class="border-b hover:bg-slate-50 dark:hover:bg-slate-700">
+                                            <td class="py-2">${formatDate(t.date)}</td>
+                                            <td>${formatCurrency(t.amount)}</td>
+                                            <td>${t.mode}</td>
+                                            <td><span class="text-eim-success">${t.status}</span></td>
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                `;
+            },
+            usager_payments: () => {
+                const data = mockData.usager;
+                return `
+                    <div class="space-y-6">
+                        <h2 class="text-3xl font-bold">Paiements</h2>
+                        <div class="card-eim max-w-lg">
+                            <p class="text-sm text-eim-muted mb-4">Montants rapides (Ar)</p>
+                            <div class="grid grid-cols-3 gap-2 mb-4">
+                                <button class="btn-eim btn-primary" onclick="showAlert('Paiement 5000 Ar effectué!')">5 000</button>
+                                <button class="btn-eim btn-primary" onclick="showAlert('Paiement 10000 Ar effectué!')">10 000</button>
+                                <button class="btn-eim btn-primary" onclick="showAlert('Paiement 20000 Ar effectué!')">20 000</button>
+                            </div>
+                            <input type="number" class="w-full border border-eim-border rounded-lg px-3 py-2 mb-3" placeholder="Montant personnalisé">
+                            <select class="w-full border border-eim-border rounded-lg px-3 py-2 mb-4">
+                                <option>Mvola</option>
+                                <option>Orange Money</option>
+                                <option>Airtel Money</option>
+                            </select>
+                            <label class="flex items-center gap-2 mb-4">
+                                <input type="checkbox"> Rechargement automatique (seuil 1000 Ar)
+                            </label>
+                            <button class="btn-eim btn-primary w-full" onclick="showAlert('Paiement effectué avec succès!')">Payer maintenant</button>
+                        </div>
+                    </div>
+                `;
+            },
+            usager_consumption: () => {
+                const data = mockData.usager;
+                return `
+                    <div class="space-y-6">
+                        <h2 class="text-3xl font-bold">Consommation</h2>
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div class="card-eim">
+                                <p class="text-sm text-eim-muted">Puissance instantanée</p>
+                                <p class="text-2xl font-bold text-eim-primary">0.45 kW</p>
+                            </div>
+                            <div class="card-eim">
+                                <p class="text-sm text-eim-muted">Aujourd'hui</p>
+                                <p class="text-2xl font-bold">${data.abonnement.kwhUsed.toFixed(1)} kWh</p>
+                            </div>
+                            <div class="card-eim">
+                                <p class="text-sm text-eim-muted">Score éco</p>
+                                <p class="text-2xl font-bold uppercase text-eim-warning">${data.consumption.ecoScore}</p>
+                            </div>
+                        </div>
+                        
+                        <div class="card-eim">
+                            <h3 class="font-semibold mb-4">Graphique période</h3>
+                            <div class="flex gap-2 mb-4">
+                                <button class="btn-iem btn-primary text-xs px-3 py-1">Jour</button>
+                                <button class="btn-iem btn-secondary text-xs px-3 py-1">Semaine</button>
+                                <button class="btn-iem btn-secondary text-xs px-3 py-1">Mois</button>
+                            </div>
+                            <div class="chart-container">
+                                <canvas id="consumerChart"></canvas>
+                            </div>
+                        </div>
+                        
+                        <div class="card-eim">
+                            <h3 class="font-semibold mb-3">Répartition estimée</h3>
+                            <div class="grid grid-cols-3 gap-2">
+                                <div class="text-center p-3 rounded-lg border border-eim-border">
+                                    <p class="text-xs text-eim-muted">Éclairage</p>
+                                    <p class="text-xl font-bold">35%</p>
+                                </div>
+                                <div class="text-center p-3 rounded-lg border border-eim-border">
+                                    <p class="text-xs text-eim-muted">Prises</p>
+                                    <p class="text-xl font-bold">28%</p>
+                                </div>
+                                <div class="text-center p-3 rounded-lg border border-eim-border">
+                                    <p class="text-xs text-eim-muted">Eau</p>
+                                    <p class="text-xl font-bold">37%</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            },
+            usager_forfaits: () => {
+                return `
+                    <div class="space-y-6">
+                        <h2 class="text-3xl font-bold">Forfaits disponibles</h2>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            ${[
+                                { name: 'Éclairage Basic', desc: 'Accès éclairage', kWh: 10, price: 5000 },
+                                { name: 'Éclairage Pro', desc: 'Accès complet', kWh: 20, price: 8000 },
+                                { name: 'Éclairage Max', desc: 'Illimité 24/24', kWh: 50, price: 15000 }
+                            ].map(f => `
+                                <div class="card-eim">
+                                    <h3 class="font-semibold">${f.name}</h3>
+                                    <p class="text-sm text-eim-muted mb-3">${f.desc}</p>
+                                    <p class="text-2xl font-bold text-eim-primary mb-2">${f.kWh} kWh</p>
+                                    <p class="text-lg font-semibold mb-3">${formatCurrency(f.price)}</p>
+                                    <button class="btn-eim btn-primary w-full" onclick="showAlert('Forfait ${f.name} activé!')">Souscrire</button>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            },
+            usager_transactions: () => {
+                const data = mockData.usager;
+                return `
+                    <div class="space-y-6">
+                        <h2 class="text-3xl font-bold">Historique des transactions</h2>
+                        
+                        <div class="card-eim">
+                            <label class="block text-sm font-medium mb-2">Filtrer par mois</label>
+                            <input type="month" class="border border-eim-border rounded-lg px-3 py-2 w-full md:w-64">
+                        </div>
+                        
+                        <div class="card-eim overflow-x-auto">
+                            <table class="w-full text-sm">
+                                <thead class="border-b">
+                                    <tr><th class="text-left py-3">Date</th><th class="text-left">Service</th><th class="text-left">Montant</th><th class="text-left">Mode</th><th class="text-left">Statut</th></tr>
+                                </thead>
+                                <tbody>
+                                    ${data.recentTransactions.map(t => `
+                                        <tr class="border-b hover:bg-slate-50 dark:hover:bg-slate-700">
+                                            <td class="py-3">${formatDate(t.date)}</td>
+                                            <td>Recharge forfait</td>
+                                            <td>${formatCurrency(t.amount)}</td>
+                                            <td>${t.mode}</td>
+                                            <td><span class="text-eim-success font-medium">${t.status}</span></td>
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                        
+                        <button class="btn-iem btn-secondary" onclick="showAlert('Fichier CSV téléchargé!')">📥 Exporter CSV</button>
+                    </div>
+                `;
+            },
+
+            // ===== PME PAGES =====
+            pme_dashboard: () => {
+                const data = mockData.pme;
+                return `
+                    <div class="space-y-6">
+                        <h2 class="text-3xl font-bold">Tableau de bord PME</h2>
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            ${data.zones.map(z => `
+                                <div class="card-eim border-l-4 ${z.current > z.seuil * 0.8 ? 'border-eim-danger' : 'border-eim-success'}">
+                                    <p class="font-semibold">${z.name}</p>
+                                    <div class="mt-2">
+                                        <p class="text-xs text-eim-muted">Énergie</p>
+                                        <p class="text-lg font-bold">${z.current.toFixed(1)} / ${z.seuil} kW</p>
+                                    </div>
+                                    <div class="mt-2">
+                                        <p class="text-xs text-eim-muted">Eau</p>
+                                        <p class="text-lg font-bold">${z.water.toFixed(1)} / ${z.waterSeuil} m³</p>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                        
+                        <div class="card-eim">
+                            <h3 class="font-semibold mb-3">Alertes</h3>
+                            ${data.alerts.map(a => `
+                                <div class="p-3 rounded-lg mb-2 ${a.level === 'danger' ? 'bg-red-50 border-l-4 border-eim-danger' : 'bg-amber-50 border-l-4 border-eim-warning'}">
+                                    <p class="font-medium">${a.zone}</p>
+                                    <p class="text-sm text-eim-muted">${a.message}</p>
+                                </div>
+                            `).join('')}
+                        </div>
+                        
+                        <button class="btn-iem btn-primary" onclick="setState({modals: {...state.modals, signalPane: true}})">Signaler une panne (priorité)</button>
+                    </div>
+                `;
+            },
+            pme_zones: () => {
+                const data = mockData.pme;
+                return `
+                    <div class="space-y-6">
+                        <h2 class="text-3xl font-bold">Alertes multi-zones</h2>
+                        
+                        <div class="space-y-3">
+                            ${data.zones.map(z => `
+                                <div class="card-eim">
+                                    <div class="flex items-center justify-between mb-3">
+                                        <p class="font-semibold">${z.name}</p>
+                                        <div class="flex gap-2">
+                                            <div class="w-3 h-3 rounded-full ${z.current > z.seuil * 0.8 ? 'bg-eim-danger' : z.current > z.seuil * 0.5 ? 'bg-eim-warning' : 'bg-eim-success'}"></div>
+                                        </div>
+                                    </div>
+                                    <div class="grid grid-cols-2 gap-3">
+                                        <div>
+                                            <label class="text-xs text-eim-muted">Seuil énergie (kW)</label>
+                                            <input type="number" step="0.1" value="${z.seuil}" class="w-full border border-eim-border rounded px-2 py-1 text-sm">
+                                        </div>
+                                        <div>
+                                            <label class="text-xs text-eim-muted">Seuil eau (m³)</label>
+                                            <input type="number" step="0.1" value="${z.waterSeuil}" class="w-full border border-eim-border rounded px-2 py-1 text-sm">
+                                        </div>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                        
+                        <button class="btn-iem btn-primary" onclick="showAlert('Seuils enregistrés!')">Enregistrer</button>
+                    </div>
+                `;
+            },
+            pme_schedules: () => {
+                return `
+                    <div class="space-y-6">
+                        <h2 class="text-3xl font-bold">Plages horaires</h2>
+                        
+                        <div class="card-eim max-w-lg">
+                            <label class="flex items-center justify-between mb-4">
+                                <span>Limite nuit (22h-6h) énergie</span>
+                                <input type="checkbox" checked>
+                            </label>
+                            <div class="mb-4">
+                                <label class="text-sm text-eim-muted">Puissance max (kW)</label>
+                                <input type="number" step="0.1" value="0.3" class="w-full border border-eim-border rounded-lg px-3 py-2">
+                            </div>
+                            
+                            <label class="flex items-center justify-between mb-4">
+                                <span>Limite nuit (22h-6h) eau</span>
+                                <input type="checkbox">
+                            </label>
+                            
+                            <label class="flex items-center justify-between mb-4">
+                                <span>Limite week-end</span>
+                                <input type="checkbox" checked>
+                            </label>
+                            
+                            <label class="text-sm text-eim-muted mb-2 block">Code urgence déblocage</label>
+                            <input type="text" value="1234" class="w-full border border-eim-border rounded-lg px-3 py-2 mb-4">
+                            
+                            <button class="btn-iem btn-primary w-full" onclick="showAlert('Programmation enregistrée!')">Enregistrer</button>
+                        </div>
+                    </div>
+                `;
+            },
+
+            // ===== TECHNICIEN PAGES =====
+            technicien_dashboard: () => {
+                const data = mockData.technicien;
+                return `
+                    <div class="space-y-6">
+                        <h2 class="text-3xl font-bold">Tableau de bord Technicien</h2>
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div class="card-eim">
+                                <p class="text-sm text-eim-muted">Interventions en cours</p>
+                                <p class="text-3xl font-bold text-eim-primary">${data.interventions.length}</p>
+                                <p class="text-xs text-eim-muted mt-1">1 critique, 1 normal</p>
+                            </div>
+                            <div class="card-eim">
+                                <p class="text-sm text-eim-muted">Dernières alertes</p>
+                                <p class="text-3xl font-bold text-eim-warning">3</p>
+                                <p class="text-xs text-eim-muted mt-1">2 urgentes, 1 normale</p>
+                            </div>
+                        </div>
+                        
+                        <div class="card-eim">
+                            <h3 class="font-semibold mb-3">Interventions</h3>
+                            <table class="w-full text-sm">
+                                <thead><tr class="border-b"><th class="text-left py-2">Équipement</th><th class="text-left">Type</th><th class="text-left">Statut</th><th class="text-left">Priorité</th></tr></thead>
+                                <tbody>
+                                    ${data.interventions.map(i => `
+                                        <tr class="border-b">
+                                            <td class="py-2">${i.equipment}</td>
+                                            <td><span class="text-xs px-2 py-1 rounded ${i.type.includes('Coupure') ? 'bg-eim-danger text-white' : 'bg-eim-success text-white'}">${i.type}</span></td>
+                                            <td>${i.status}</td>
+                                            <td><span class="font-medium ${i.priority === 'critique' ? 'text-eim-danger' : 'text-eim-warning'}">${i.priority}</span></td>
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                `;
+            },
+            technicien_intervention: () => {
+                return `
+                    <div class="space-y-6">
+                        <h2 class="text-3xl font-bold">Expliquer intervention</h2>
+                        
+                        <form class="card-eim max-w-2xl space-y-4">
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Type d'intervention</label>
+                                <select class="w-full border border-eim-border rounded-lg px-3 py-2">
+                                    <option>Dépannage</option>
+                                    <option>Maintenance préventive</option>
+                                    <option>Remplacement</option>
+                                </select>
+                            </div>
+                            
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Type de fluide</label>
+                                <select class="w-full border border-eim-border rounded-lg px-3 py-2">
+                                    <option>Électricité</option>
+                                    <option>Eau</option>
+                                </select>
+                            </div>
+                            
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Équipement</label>
+                                <select class="w-full border border-eim-border rounded-lg px-3 py-2">
+                                    <option>Compteur électricité</option>
+                                    <option>Batterie</option>
+                                    <option>Pompe</option>
+                                </select>
+                            </div>
+                            
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Description</label>
+                                <textarea rows="4" class="w-full border border-eim-border rounded-lg px-3 py-2" placeholder="Décrire l'intervention..."></textarea>
+                            </div>
+                            
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Pièces changées</label>
+                                <input type="text" class="w-full border border-eim-border rounded-lg px-3 py-2" placeholder="Ex: Fusible, relais...">
+                            </div>
+                            
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Durée (minutes)</label>
+                                <input type="number" value="30" class="w-full border border-eim-border rounded-lg px-3 py-2">
+                            </div>
+                            
+                            <label class="flex items-center gap-2">
+                                <input type="checkbox"> Signature client (accord)
+                            </label>
+                            
+                            <button type="button" class="btn-iem btn-primary w-full" onclick="showAlert('Intervention enregistrée!')">Valider</button>
+                        </form>
+                    </div>
+                `;
+            },
+            technicien_interventions: () => {
+                const data = mockData.technicien;
+                return `
+                    <div class="space-y-6">
+                        <h2 class="text-3xl font-bold">Interventions en cours</h2>
+                        
+                        <div class="space-y-3">
+                            ${data.interventions.map(i => `
+                                <div class="card-eim">
+                                    <div class="flex items-start justify-between">
+                                        <div>
+                                            <p class="font-semibold">${i.equipment}</p>
+                                            <p class="text-sm text-eim-muted">${i.type}</p>
+                                            <p class="text-xs text-eim-muted mt-1">${i.date}</p>
+                                        </div>
+                                        <span class="px-3 py-1 rounded-lg text-xs font-medium ${i.status === 'en_cours' ? 'bg-eim-warning text-white' : 'bg-eim-primary text-white'}">
+                                            ${i.status === 'en_cours' ? 'En cours' : 'Nouvelle'}
+                                        </span>
+                                    </div>
+                                    <div class="mt-3 flex gap-2">
+                                        <button class="btn-iem btn-primary text-xs" onclick="showAlert('Intervention démarrée!')">Démarrer</button>
+                                        <button class="btn-iem btn-secondary text-xs" onclick="showAlert('Intervention terminée!')">Terminer</button>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            },
+            technicien_alerts: () => {
+                const data = mockData.technicien;
+                return `
+                    <div class="space-y-6">
+                        <h2 class="text-3xl font-bold">Alertes sur carte</h2>
+                        
+                        <div class="card-eim h-96 bg-gradient-to-b from-blue-100 to-blue-50 flex items-center justify-center rounded-lg border-2 border-eim-primary">
+                            <div class="text-center">
+                                <p class="text-eim-muted mb-2">Carte interactive (simulation)</p>
+                                <div class="flex justify-center gap-4 flex-wrap">
+                                    ${data.alerts.map(a => `
+                                        <div class="cursor-pointer p-3 rounded-lg ${a.status === 'urgent' ? 'bg-red-100 border-2 border-eim-danger' : a.status === 'maintenance' ? 'bg-amber-100 border-2 border-eim-warning' : 'bg-green-100 border-2 border-eim-success'}" onclick="showAlert('${a.title}')">
+                                            <p class="text-2xl mb-1">${a.status === 'urgent' ? '🔴' : a.status === 'maintenance' ? '🟡' : '🟢'}</p>
+                                            <p class="text-xs font-medium">${a.title}</p>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="space-y-2">
+                            ${data.alerts.map(a => `
+                                <div class="card-eim">
+                                    <div class="flex items-start justify-between">
+                                        <div>
+                                            <p class="font-semibold">${a.title}</p>
+                                            <p class="text-sm text-eim-muted">Type: ${a.type === 'eau' ? '💧 Eau' : '⚡ Électricité'}</p>
+                                        </div>
+                                    </div>
+                                    <div class="mt-3 flex gap-2">
+                                        <button class="btn-iem btn-secondary text-xs">Consulter zone</button>
+                                        <button class="btn-iem btn-primary text-xs" onclick="showAlert('Intervention démarrée!')">Démarrer intervention</button>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            },
+
+            // ===== GESTIONNAIRE PAGES =====
+            gestionnaire_dashboard: () => {
+                const data = mockData.gestionnaire;
+                return `
+                    <div class="space-y-6">
+                        <h2 class="text-3xl font-bold">Tableau de bord Gestionnaire</h2>
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                            <div class="card-eim">
+                                <p class="text-sm text-eim-muted">Pannes ouvertes</p>
+                                <p class="text-3xl font-bold text-eim-danger">${data.kpis.openOutages}</p>
+                            </div>
+                            <div class="card-eim">
+                                <p class="text-sm text-eim-muted">Taux SLA</p>
+                                <p class="text-3xl font-bold text-eim-success">${data.kpis.slaRate}</p>
+                            </div>
+                            <div class="card-eim">
+                                <p class="text-sm text-eim-muted">Abonnés actifs</p>
+                                <p class="text-3xl font-bold text-eim-primary">${data.kpis.activeSubscribers}</p>
+                            </div>
+                            <div class="card-eim">
+                                <p class="text-sm text-eim-muted">Alertes eau</p>
+                                <p class="text-3xl font-bold text-eim-warning">${data.kpis.waterAlerts}</p>
+                            </div>
+                        </div>
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div class="card-eim cursor-pointer hover:border-eim-primary" onclick="setState({currentPage: 'alerts'})">
+                                <h3 class="font-semibold">Voir alertes</h3>
+                                <p class="text-sm text-eim-muted">Signaux faibles, accusé de lecture</p>
+                            </div>
+                            <div class="card-eim cursor-pointer hover:border-eim-primary" onclick="setState({currentPage: 'outages'})">
+                                <h3 class="font-semibold">Gérer pannes</h3>
+                                <p class="text-sm text-eim-muted">Kanban, SLA, affectation</p>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            },
+            gestionnaire_alerts: () => {
+                const data = mockData.gestionnaire;
+                return `
+                    <div class="space-y-6">
+                        <h2 class="text-3xl font-bold">Alertes</h2>
+                        
+                        <div class="flex gap-2 mb-4">
+                            <button class="btn-iem btn-primary text-xs">Toutes</button>
+                            <button class="btn-iem btn-secondary text-xs">Électricité</button>
+                            <button class="btn-iem btn-secondary text-xs">Eau</button>
+                        </div>
+                        
+                        <div class="space-y-3">
+                            ${data.alerts.map(a => `
+                                <div class="card-eim border-l-4 ${a.level === 'critical' ? 'border-eim-danger' : 'border-eim-warning'}">
+                                    <div class="flex items-start justify-between">
+                                        <div>
+                                            <span class="px-2 py-1 rounded text-xs font-medium ${a.level === 'critical' ? 'bg-red-100 text-eim-danger' : 'bg-amber-100 text-eim-warning'}">${a.level}</span>
+                                            <p class="font-semibold mt-2">${a.msg}</p>
+                                            <p class="text-sm text-eim-muted">Type: ${a.type === 'eau' ? '💧 Eau' : '⚡ Électricité'}</p>
+                                        </div>
+                                    </div>
+                                    <div class="mt-3 flex gap-2">
+                                        <button class="btn-iem btn-secondary text-xs" onclick="showAlert('Accusé de réception enregistré')">Accuser réception</button>
+                                        <button class="btn-iem btn-primary text-xs" onclick="showAlert('Alerte transformée en panne')">Transformer en panne</button>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            },
+            gestionnaire_outages: () => {
+                const data = mockData.gestionnaire;
+                const cols = { ouverte: [], en_cours: [], resolue: [] };
+                data.outages.forEach(p => { if (cols[p.status]) cols[p.status].push(p); else cols.ouverte.push(p); });
+                
+                const renderCol = (items, title, color) => `
+                    <div>
+                        <h3 class="font-semibold ${color} mb-3">${title}</h3>
+                        <div class="space-y-2">
+                            ${items.map(p => `
+                                <div class="card-eim cursor-pointer hover:shadow-md">
+                                    <p class="text-xs font-mono text-eim-muted">${p.num}</p>
+                                    <p class="font-medium text-sm">${p.desc}</p>
+                                    <div class="mt-2 text-xs text-eim-muted">
+                                        <p>Priorité: ${p.priority}</p>
+                                        <p>Type: ${p.type === 'eau' ? '💧' : '⚡'}</p>
+                                        <p>SLA: ${p.elapsed}h / ${p.slaHours}h</p>
+                                    </div>
+                                    ${p.status !== 'resolue' ? '<button class="btn-iem btn-primary text-xs mt-2" onclick="showAlert(\'Technicien affecté\')">Affecter</button>' : ''}
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+                
+                return `
+                    <div class="space-y-6">
+                        <h2 class="text-3xl font-bold">Gérer pannes</h2>
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            ${renderCol(cols.ouverte, 'À traiter', 'text-eim-danger')}
+                            ${renderCol(cols.en_cours, 'En cours', 'text-eim-warning')}
+                            ${renderCol(cols.resolue, 'Résolu', 'text-eim-success')}
+                        </div>
+                    </div>
+                `;
+            },
+            gestionnaire_subscribers: () => {
+                return `
+                    <div class="space-y-6">
+                        <h2 class="text-3xl font-bold">Abonnés</h2>
+                        
+                        <input type="text" placeholder="Rechercher..." class="w-full border border-eim-border rounded-lg px-3 py-2">
+                        
+                        <div class="card-eim overflow-x-auto">
+                            <table class="w-full text-sm">
+                                <thead class="border-b"><tr><th class="text-left py-2">Nom</th><th class="text-left">Téléphone</th><th class="text-left">Forfait</th><th class="text-left">Solde</th><th class="text-left">Statut</th></tr></thead>
+                                <tbody>
+                                    <tr class="border-b"><td class="py-2">Jean Rakoto</td><td>+261 32 12 34 567</td><td>Éclairage Basic</td><td>2 500 Ar</td><td><span class="text-eim-success">Actif</span></td></tr>
+                                    <tr class="border-b"><td class="py-2">Commerce Beta</td><td>+261 32 98 76 543</td><td>PME Pro</td><td>15 000 Ar</td><td><span class="text-eim-success">Actif</span></td></tr>
+                                    <tr class="border-b"><td class="py-2">Madame Sophie</td><td>+261 33 45 67 890</td><td>Eau Basic</td><td>0 Ar</td><td><span class="text-eim-danger">Suspendu</span></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                `;
+            },
+            gestionnaire_payg: () => {
+                return `
+                    <div class="space-y-6">
+                        <h2 class="text-3xl font-bold">PAYG (Paiement à l'usage)</h2>
+                        
+                        <div class="card-eim overflow-x-auto">
+                            <table class="w-full text-sm">
+                                <thead class="border-b"><tr><th class="text-left py-2">Usager</th><th class="text-left">Solde</th><th class="text-left">Type</th><th class="text-left">Forfait</th><th class="text-left">Action</th></tr></thead>
+                                <tbody>
+                                    <tr class="border-b"><td class="py-2">Rakoto Jean</td><td class="text-eim-danger">0 Ar</td><td>Électricité</td><td>Éclairage</td><td><button class="btn-iem btn-primary text-xs" onclick="showAlert('Compteur activé')">Activer</button></td></tr>
+                                    <tr class="border-b"><td class="py-2">Commerce Beta</td><td class="text-eim-success">500 Ar</td><td>Électricité</td><td>PME Pro</td><td><button class="btn-iem btn-secondary text-xs">Désactiver</button></td></tr>
+                                    <tr class="border-b"><td class="py-2">Madame Raso</td><td class="text-eim-success">1 200 Ar</td><td>Eau</td><td>Eau résidentielle</td><td><button class="btn-iem btn-secondary text-xs">Désactiver</button></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                `;
+            },
+
+            // ===== AUTORITE PAGES =====
+            autorite_dashboard: () => {
+                const data = mockData.autorite;
+                return `
+                    <div class="space-y-6">
+                        <h2 class="text-3xl font-bold">Tableau de bord Autorité</h2>
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div class="card-eim">
+                                <p class="text-sm text-eim-muted">Réduction CO₂</p>
+                                <p class="text-2xl font-bold text-eim-success">${data.kpis.energySaved}</p>
+                            </div>
+                            <div class="card-eim">
+                                <p class="text-sm text-eim-muted">Eau économisée</p>
+                                <p class="text-2xl font-bold text-eim-success">${data.kpis.waterSaved}</p>
+                            </div>
+                            <div class="card-eim">
+                                <p class="text-sm text-eim-muted">Taux de coupure</p>
+                                <p class="text-2xl font-bold text-eim-danger">${data.kpis.cutoffRate}</p>
+                            </div>
+                        </div>
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div class="card-eim cursor-pointer hover:border-eim-primary" onclick="setState({currentPage: 'impact'})">
+                                <h3 class="font-semibold">Rapport d'impact</h3>
+                                <p class="text-sm text-eim-muted">Document stratégique PDF</p>
+                            </div>
+                            <div class="card-eim cursor-pointer hover:border-eim-primary" onclick="setState({currentPage: 'export'})">
+                                <h3 class="font-semibold">Exporter données</h3>
+                                <p class="text-sm text-eim-muted">CSV / JSON brutes</p>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            },
+            autorite_impact: () => {
+                return `
+                    <div class="space-y-6">
+                        <h2 class="text-3xl font-bold">Rapport d'impact</h2>
+                        
+                        <div class="card-eim max-w-lg space-y-4">
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Région</label>
+                                <select class="w-full border border-eim-border rounded-lg px-3 py-2">
+                                    <option>National</option>
+                                    <option>Analamanga</option>
+                                    <option>Diana</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Période</label>
+                                <input type="month" class="w-full border border-eim-border rounded-lg px-3 py-2">
+                            </div>
+                            <button class="btn-iem btn-primary w-full" onclick="showAlert('PDF généré et prêt au téléchargement!')">Générer rapport PDF</button>
+                        </div>
+                        
+                        <div class="card-eim">
+                            <h3 class="font-semibold mb-3">Aperçu rapport</h3>
+                            <div class="text-sm space-y-2">
+                                <p><strong>Accès électricité:</strong> 38.5%</p>
+                                <p><strong>Accès eau potable:</strong> 62.3%</p>
+                                <p><strong>CO₂ évité:</strong> 12.4 t</p>
+                                <p><strong>Eau économisée:</strong> 8500 m³</p>
+                                <p><strong>Fuites détectées:</strong> 12</p>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            },
+            autorite_export: () => {
+                return `
+                    <div class="space-y-6">
+                        <h2 class="text-3xl font-bold">Exporter données</h2>
+                        
+                        <div class="card-eim max-w-lg space-y-4">
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Type de données</label>
+                                <select class="w-full border border-eim-border rounded-lg px-3 py-2">
+                                    <option>Consommation énergie</option>
+                                    <option>Consommation eau</option>
+                                    <option>Paiements</option>
+                                    <option>Pannes</option>
+                                    <option>Alertes</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Format</label>
+                                <select class="w-full border border-eim-border rounded-lg px-3 py-2">
+                                    <option>CSV / Excel</option>
+                                    <option>JSON</option>
+                                </select>
+                            </div>
+                            <label class="flex items-center gap-2 text-sm">
+                                <input type="checkbox"> Anonymiser (RGPD)
+                            </label>
+                            <button class="btn-iem btn-primary w-full" onclick="showAlert('Fichier téléchargé!')">Télécharger</button>
+                        </div>
+                    </div>
+                `;
+            },
+            autorite_map: () => {
+                const data = mockData.autorite;
+                return `
+                    <div class="space-y-6">
+                        <h2 class="text-3xl font-bold">Plan régional</h2>
+                        
+                        <div class="card-eim h-96 bg-gradient-to-b from-green-100 to-green-50 flex items-center justify-center rounded-lg border-2 border-eim-success">
+                            <div class="text-center">
+                                <p class="text-eim-muted mb-4">Carte interactive (simulation)</p>
+                                <div class="flex justify-center gap-4 flex-wrap">
+                                    ${data.sectors.map(s => `
+                                        <div class="p-3 rounded-lg cursor-pointer ${s.status === 'repair' ? 'bg-red-100 border-2 border-eim-danger' : s.status === 'maintenance' ? 'bg-amber-100 border-2 border-eim-warning' : 'bg-green-100 border-2 border-eim-success'}">
+                                            <p class="text-2xl mb-1">${s.status === 'repair' ? '🔴' : s.status === 'maintenance' ? '🟡' : '🟢'}</p>
+                                            <p class="text-xs font-medium">${s.name}</p>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="card-eim">
+                            <h3 class="font-semibold mb-3">Légende</h3>
+                            <div class="space-y-2 text-sm">
+                                <div class="flex items-center gap-2">
+                                    <span class="w-6 h-6 rounded bg-red-500"></span>
+                                    <span>Secteur en réparation (intervention en cours)</span>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <span class="w-6 h-6 rounded bg-amber-500"></span>
+                                    <span>Maintenance programmée</span>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <span class="w-6 h-6 rounded bg-green-500"></span>
+                                    <span>Normal (aucune action)</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            },
+
+            // ===== SETTINGS PAGE =====
+            settings: () => {
+                return `
+                    <div class="space-y-6">
+                        <h2 class="text-3xl font-bold">Paramètres</h2>
+                        
+                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                            <div class="space-y-4">
+                                <div class="card-eim">
+                                    <label class="flex items-center justify-between">
+                                        <span class="font-medium">Mode sombre</span>
+                                        <input type="checkbox" ${state.darkMode ? 'checked' : ''} onchange="setState({darkMode: this.checked})">
+                                    </label>
+                                </div>
+                                
+                                <div class="card-eim">
+                                    <label class="block text-sm font-medium mb-2">Langue</label>
+                                    <select class="w-full border border-eim-border rounded-lg px-3 py-2">
+                                        <option>Français</option>
+                                        <option>Anglais</option>
+                                    </select>
+                                </div>
+                                
+                                <div class="card-eim">
+                                    <label class="block text-sm font-medium mb-2">Thème</label>
+                                    <div class="flex gap-2">
+                                        <button class="flex-1 btn-iem btn-secondary py-1" onclick="setState({darkMode: true})">Sombre</button>
+                                        <button class="flex-1 btn-iem btn-secondary py-1" onclick="setState({darkMode: false})">Clair</button>
+                                    </div>
+                                </div>
+                                
+                                <div class="card-eim">
+                                    <label class="block text-sm font-medium mb-2">Unités</label>
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <select class="border border-eim-border rounded-lg px-2 py-1 text-sm">
+                                            <option>kWh</option>
+                                            <option>Wh</option>
+                                        </select>
+                                        <select class="border border-eim-border rounded-lg px-2 py-1 text-sm">
+                                            <option>m³</option>
+                                            <option>L</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="space-y-4">
+                                <div class="card-eim">
+                                    <p class="text-sm font-medium mb-3">Notifications</p>
+                                    <label class="flex items-center justify-between mb-2">
+                                        <span class="text-sm">Email</span>
+                                        <input type="checkbox" checked>
+                                    </label>
+                                    <label class="flex items-center justify-between mb-2">
+                                        <span class="text-sm">SMS</span>
+                                        <input type="checkbox">
+                                    </label>
+                                    <label class="flex items-center justify-between">
+                                        <span class="text-sm">Push</span>
+                                        <input type="checkbox" checked>
+                                    </label>
+                                </div>
+                                
+                                <div class="card-eim">
+                                    <label class="flex items-center justify-between">
+                                        <span class="font-medium">Double authentification</span>
+                                        <input type="checkbox">
+                                    </label>
+                                </div>
+                                
+                                <div class="card-eim">
+                                    <label class="flex items-center justify-between">
+                                        <span class="font-medium">Gérer compteur d'eau</span>
+                                        <input type="checkbox" checked>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="card-eim max-w-lg">
+                            <h3 class="font-semibold mb-3">Coordonnées</h3>
+                            <input type="email" placeholder="Email" class="w-full border border-eim-border rounded-lg px-3 py-2 mb-2" value="user@example.com">
+                            <input type="tel" placeholder="Téléphone" class="w-full border border-eim-border rounded-lg px-3 py-2 mb-3" value="+261 32 12 34 567">
+                        </div>
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-lg">
+                            <button class="btn-iem btn-secondary" onclick="showAlert('Données téléchargées en RGPD-compliant JSON')">Télécharger mes données</button>
+                            <button class="btn-iem btn-danger" onclick="setState({modals: {...state.modals, confirmDelete: true}})">Supprimer mon compte</button>
+                        </div>
+                    </div>
+                `;
+            }
+        };
+
+        // ===== RENDER FUNCTION =====
+        function render() {
+            const profile = state.profile;
+            const config = profileConfig[profile];
+            const currentPageId = `${profile}_${state.currentPage}`;
+            const pageRenderer = pages[currentPageId] || pages.usager_dashboard;
+
+            const html = `
+                <!-- MODALS -->
+                ${state.modals.signalPane ? `
+                    <div class="modal-overlay" onclick="setState({modals: {...state.modals, signalPane: false}})" id="signalPaneModal">
+                        <div class="bg-white dark:bg-slate-800 rounded-lg shadow-xl max-w-lg w-full mx-4" onclick="event.stopPropagation()">
+                            <div class="p-6 border-b border-eim-border flex items-center justify-between">
+                                <h3 class="text-xl font-bold">Signaler une panne / fuite</h3>
+                                <button onclick="setState({modals: {...state.modals, signalPane: false}})" class="text-eim-muted hover:text-eim-text">✕</button>
+                            </div>
+                            <div class="p-6 space-y-4">
+                                <div>
+                                    <label class="block text-sm font-medium mb-2">Type</label>
+                                    <select class="w-full border border-eim-border rounded-lg px-3 py-2">
+                                        <option>Coupure</option>
+                                        <option>Fuite</option>
+                                        <option>Releve compteur</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium mb-2">Description</label>
+                                    <textarea rows="3" class="w-full border border-eim-border rounded-lg px-3 py-2" placeholder="Décrivez le problème..."></textarea>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium mb-2">Photo (optionnel)</label>
+                                    <input type="file" accept="image/*" class="w-full">
+                                </div>
+                                <button class="btn-iem btn-primary w-full" onclick="showAlert('Signalement envoyé!'); setState({modals: {...state.modals, signalPane: false}})">Envoyer</button>
+                            </div>
+                        </div>
+                    </div>
+                ` : ''}
+                
+                ${state.modals.confirmDelete ? `
+                    <div class="modal-overlay" onclick="setState({modals: {...state.modals, confirmDelete: false}})" id="confirmDeleteModal">
+                        <div class="bg-white dark:bg-slate-800 rounded-lg shadow-xl max-w-md w-full mx-4" onclick="event.stopPropagation()">
+                            <div class="p-6">
+                                <h3 class="text-lg font-bold mb-3">Confirmer la suppression</h3>
+                                <p class="text-sm text-eim-muted mb-6">Cette action est définitive et supprimera toutes vos données.</p>
+                                <div class="flex gap-3">
+                                    <button class="flex-1 btn-iem btn-secondary" onclick="setState({modals: {...state.modals, confirmDelete: false}})">Annuler</button>
+                                    <button class="flex-1 btn-eim btn-danger" onclick="showAlert('Compte supprimé'); setState({modals: {...state.modals, confirmDelete: false}})">Supprimer</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                ` : ''}
+
+                <!-- LAYOUT -->
+                <div class="flex h-screen">
+                    <!-- SIDEBAR -->
+                    <aside class="fixed left-0 top-16 bottom-16 w-64 bg-white dark:bg-slate-800 border-r border-eim-border hidden lg:block overflow-y-auto">
+                        <nav class="p-4 space-y-1">
+                            ${config.pages.map(page => `
+                                <button onclick="setState({currentPage: '${page.id}'})" class="w-full text-left px-4 py-2.5 rounded-lg font-medium transition ${state.currentPage === page.id ? 'bg-eim-primary text-white' : 'text-eim-muted hover:bg-slate-100 dark:hover:bg-slate-700'}">
+                                    ${page.label}
+                                </button>
+                            `).join('')}
+                        </nav>
+                    </aside>
+
+                    <!-- MAIN CONTENT -->
+                    <div class="flex-1 flex flex-col">
+                        <!-- HEADER -->
+                        <header class="fixed top-0 left-0 right-0 h-16 bg-white dark:bg-slate-800 border-b border-eim-border flex items-center justify-between px-4 lg:px-8 z-40">
+                            <div class="flex items-center gap-4">
+                                <button onclick="setState({mobileMenuOpen: !state.mobileMenuOpen})" class="lg:hidden text-eim-primary">
+                                    <svg width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
+                                    </svg>
+                                </button>
+                                <h1 class="text-xl font-bold text-eim-primary">EIM Energy Manager</h1>
+                            </div>
+                            <div class="flex items-center gap-4">
+                                <button class="text-eim-muted hover:text-eim-text">
+                                    <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+                                    </svg>
+                                </button>
+                                <div class="relative group">
+                                    <button class="w-10 h-10 rounded-full bg-eim-primary text-white flex items-center justify-center font-bold">👤</button>
+                                    <div class="hidden group-hover:block absolute right-0 mt-2 w-48 bg-white dark:bg-slate-800 rounded-lg shadow-lg border border-eim-border z-50">
+                                        <div class="p-4 border-b border-eim-border">
+                                            <p class="font-semibold">${config.label}</p>
+                                            <p class="text-xs text-eim-muted">${state.profile}</p>
+                                        </div>
+                                        <div class="p-2 space-y-1">
+                                            ${Object.entries(profileConfig).map(([key, val]) => `
+                                                <button onclick="setState({profile: '${key}', currentPage: 'dashboard', mobileMenuOpen: false})" class="w-full text-left px-3 py-2 text-sm rounded hover:bg-slate-100 dark:hover:bg-slate-700 ${state.profile === key ? 'bg-eim-primary text-white' : ''}">${val.label}</button>
+                                            `).join('')}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </header>
+
+                        <!-- MOBILE SIDEBAR -->
+                        ${state.mobileMenuOpen ? `
+                            <div class="fixed inset-0 bg-black/40 z-30 lg:hidden" onclick="setState({mobileMenuOpen: false})}"></div>
+                            <div class="fixed left-0 top-16 bottom-16 w-64 bg-white dark:bg-slate-800 border-r border-eim-border z-30 lg:hidden overflow-y-auto">
+                                <nav class="p-4 space-y-1">
+                                    ${config.pages.map(page => `
+                                        <button onclick="setState({currentPage: '${page.id}', mobileMenuOpen: false})" class="w-full text-left px-4 py-2.5 rounded-lg font-medium transition ${state.currentPage === page.id ? 'bg-eim-primary text-white' : 'text-eim-muted hover:bg-slate-100 dark:hover:bg-slate-700'}">
+                                            ${page.label}
+                                        </button>
+                                    `).join('')}
+                                </nav>
+                            </div>
+                        ` : ''}
+
+                        <!-- PAGE CONTENT -->
+                        <main class="flex-1 overflow-y-auto pt-24 pb-16 px-4 lg:px-8 lg:ml-64">
+                            <div class="max-w-6xl mx-auto">
+                                ${pageRenderer()}
+                            </div>
+                        </main>
+
+                        <!-- FOOTER -->
+                        <footer class="fixed bottom-0 left-0 right-0 h-16 bg-slate-100 dark:bg-slate-900 border-t border-eim-border flex items-center justify-between px-4 lg:px-8 text-xs text-eim-muted lg:ml-64">
+                            <div>© 2026 EIM Energy Manager - Tous droits réservés</div>
+                            <div class="flex gap-4">
+                                <a href="#" class="hover:text-eim-primary">Contact</a>
+                                <a href="#" class="hover:text-eim-primary">Mentions légales</a>
+                                <div>v1.0.0</div>
+                            </div>
+                        </footer>
+                    </div>
+                </div>
+            `;
+
+            document.getElementById('app').innerHTML = html;
+            
+            // INITIALIZE CHARTS
+            setTimeout(() => {
+                if (state.currentPage === 'dashboard' && state.profile === 'usager') {
+                    const ctx = document.getElementById('consumptionChart');
+                    if (ctx) {
+                        new Chart(ctx, {
+                            type: 'line',
+                            data: {
+                                labels: mockData.usager.consumption.labels,
+                                datasets: [{
+                                    label: 'Puissance (kW)',
+                                    data: mockData.usager.consumption.energyData,
+                                    borderColor: '#3B82F6',
+                                    backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                                    tension: 0.4,
+                                    fill: true
+                                }]
+                            },
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                plugins: { legend: { display: false } },
+                                scales: { y: { beginAtZero: true } }
+                            }
+                        });
+                    }
+                }
+                if (state.currentPage === 'consumption' && state.profile === 'usager') {
+                    const ctx = document.getElementById('consumerChart');
+                    if (ctx) {
+                        new Chart(ctx, {
+                            type: 'bar',
+                            data: {
+                                labels: ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'],
+                                datasets: [{
+                                    label: 'kWh',
+                                    data: [2, 3, 2.5, 4, 3, 2.8, 2.2],
+                                    backgroundColor: '#3B82F6'
+                                }]
+                            },
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                plugins: { legend: { display: false } }
+                            }
+                        });
+                    }
+                }
+            }, 100);
+        }
+
+        // ===== INITIALIZATION =====
+        document.documentElement.setAttribute('data-theme', state.darkMode ? 'dark' : 'light');
+        render();
+    </script>
+</body>
+</html>

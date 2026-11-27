@@ -1,0 +1,197 @@
+@import './tokens.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-eim-bg text-eim-text antialiased;
+  }
+  
+  /* Enhanced animations */
+  * {
+    @apply transition-colors transition-transform duration-200;
+  }
+}
+
+@layer components {
+  /* Primary Button */
+  .btn-primary {
+    @apply rounded-lg bg-eim-primary px-5 py-2.5 text-sm font-medium text-white transition 
+    hover:bg-blue-600 active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed 
+    shadow-sm hover:shadow-md;
+  }
+  
+  /* Secondary Button */
+  .btn-secondary {
+    @apply rounded-lg border border-eim-border bg-white px-5 py-2.5 text-sm font-medium 
+    text-eim-text transition hover:bg-slate-50 active:scale-95 disabled:opacity-60 
+    dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800;
+  }
+  
+  /* Danger Button */
+  .btn-danger {
+    @apply rounded-lg bg-eim-danger px-5 py-2.5 text-sm font-medium text-white transition 
+    hover:bg-red-600 active:scale-95 disabled:opacity-60 shadow-sm hover:shadow-md;
+  }
+  
+  /* Card */
+  .card-eim {
+    @apply rounded-xl border border-eim-border bg-white p-5 shadow-card transition-all 
+    hover:shadow-lg hover:border-eim-primary dark:border-slate-700 dark:bg-slate-800;
+  }
+
+  /* Form Group */
+  .form-group {
+    @apply space-y-2;
+  }
+
+  .form-group label {
+    @apply block text-sm font-medium text-eim-text dark:text-white;
+  }
+
+  .form-group input,
+  .form-group textarea,
+  .form-group select {
+    @apply w-full rounded-lg border border-eim-border bg-slate-50 px-4 py-2.5 text-sm 
+    transition focus:border-eim-primary focus:ring-2 focus:ring-eim-primary/20 
+    dark:border-slate-600 dark:bg-slate-900 dark:text-white;
+  }
+
+  .form-group textarea {
+    @apply resize-none;
+  }
+
+  /* Table */
+  .table-eim {
+    @apply w-full text-left text-sm;
+  }
+  
+  .table-eim thead {
+    @apply sticky top-0 bg-slate-100 text-eim-muted dark:bg-slate-900 dark:text-slate-300;
+  }
+  
+  .table-eim th,
+  .table-eim td {
+    @apply border-b border-eim-border px-4 py-3 dark:border-slate-700;
+  }
+  
+  .table-eim tbody tr {
+    @apply transition hover:bg-slate-50 dark:hover:bg-slate-800/50;
+  }
+  
+  .table-eim tbody tr:nth-child(even) {
+    @apply bg-slate-50/80 dark:bg-slate-900/60;
+  }
+
+  /* Badge */
+  .badge {
+    @apply inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold;
+  }
+
+  .badge-primary {
+    @apply bg-eim-primary/10 text-eim-primary dark:bg-eim-primary/20;
+  }
+
+  .badge-success {
+    @apply bg-eim-success/10 text-eim-success dark:bg-eim-success/20;
+  }
+
+  .badge-warning {
+    @apply bg-eim-warning/10 text-eim-warning dark:bg-eim-warning/20;
+  }
+
+  .badge-danger {
+    @apply bg-eim-danger/10 text-eim-danger dark:bg-eim-danger/20;
+  }
+}
+
+@layer utilities {
+  .dark .text-eim-text { color: #F8FAFC !important; }
+  .dark .text-eim-muted { color: #CBD5E1 !important; }
+  .dark .bg-eim-card { background-color: #0F172A !important; }
+  .dark .bg-eim-bg { background-color: #020617 !important; }
+  .dark .border-eim-border { border-color: #334155 !important; }
+  .dark .bg-slate-50 { background-color: #0F172A !important; }
+  .dark .bg-slate-100 { background-color: #111827 !important; }
+
+  /* Smooth animations */
+  .animate-fadeIn {
+    animation: fadeIn var(--transition-base) ease-out forwards;
+  }
+
+  .animate-slideInLeft {
+    animation: slideInLeft var(--transition-base) ease-out forwards;
+  }
+
+  .animate-slideInRight {
+    animation: slideInRight var(--transition-base) ease-out forwards;
+  }
+
+  .animate-pulse {
+    animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+
+  .animate-spin {
+    animation: spin 1s linear infinite;
+  }
+
+  @keyframes fadeIn {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes slideInLeft {
+    from {
+      opacity: 0;
+      transform: translateX(-20px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes slideInRight {
+    from {
+      opacity: 0;
+      transform: translateX(20px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  /* Glass effect for modals */
+  .glass {
+    background: rgba(255, 255, 255, 0.1);
+    backdrop-filter: blur(10px);
+  }
+
+  /* Shadows */
+  .shadow-card {
+    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
+  }
+
+  /* Text utilities */
+  .text-gradient {
+    background: linear-gradient(135deg, var(--eim-primary), var(--eim-success));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  /* Loading state */
+  .loading {
+    pointer-events: none;
+    opacity: 0.6;
+  }
+}

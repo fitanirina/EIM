@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>EIM - Interface Unifiée (Mock)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" integrity="sha512-jQdfQm0eK/3y..." crossorigin="anonymous" referrerpolicy="no-referrer" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    /* small UI helpers */
+    .sidebar-collapsed { width: 64px; }
+    .sidebar-expanded { width: 260px; }
+    .card { background: white; border-radius: 8px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+    .badge { padding: 4px 8px; border-radius: 999px; font-size: 12px; }
+    .eco-vert { background: #d1fae5; color: #065f46; }
+    .eco-orange { background: #fff7ed; color: #92400e; }
+    .eco-rouge { background: #fee2e2; color: #b91c1c; }
+    .clickable { cursor: pointer; }
+    body { background: #f3f4f6; }
+  </style>
+</head>
+<body class="min-h-screen font-sans text-gray-800">
+  <div id="app" class="flex flex-col min-h-screen">
+
+    <!-- Header -->
+    <header class="flex items-center justify-between px-4 py-3 bg-white shadow-md">
+      <div class="flex items-center gap-4">
+        <button id="btnToggleSidebar" class="p-2 rounded-md hover:bg-gray-100"><i class="fas fa-bars"></i></button>
+        <div class="flex items-center gap-3">
+          <img src="https://dummyimage.com/40x40/0077ff/fff&text=E" alt="logo" class="w-10 h-10 rounded-full" />
+          <div>
+            <h1 class="text-lg font-semibold">EIM - Démo unifiée</h1>
+            <div class="text-xs text-gray-500">Prototype réactif • Tailwind + Chart.js</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-4">
+        <div class="relative">
+          <button id="notifBtn" class="p-2 rounded-full hover:bg-gray-100"><i class="fas fa-bell"></i></button>
+          <span id="notifCount" class="absolute -top-1 -right-1 bg-red-600 text-white rounded-full text-xs w-5 h-5 flex items-center justify-center">3</span>
+        </div>
+        <div class="relative">
+          <button id="profileBtn" class="flex items-center gap-2 p-2 rounded-md hover:bg-gray-100">
+            <img id="avatarImg" src="https://dummyimage.com/32x32/ffb703/fff&text=U" class="w-8 h-8 rounded-full" />
+            <span id="profileName">Usager</span>
+            <i class="fas fa-caret-down text-gray-500"></i>
+          </button>
+          <div id="profileMenu" class="hidden absolute right-0 mt-2 w-48 bg-white shadow-md rounded-md overflow-hidden">
+            <div class="px-3 py-2 text-sm text-gray-700">Changer de profil</div>
+            <div class="divide-y">
+              <button class="w-full text-left px-3 py-2 hover:bg-gray-50" data-profile="usager">Usager simple</button>
+              <button class="w-full text-left px-3 py-2 hover:bg-gray-50" data-profile="pme">Usager PME</button>
+              <button class="w-full text-left px-3 py-2 hover:bg-gray-50" data-profile="technicien">Technicien</button>
+              <button class="w-full text-left px-3 py-2 hover:bg-gray-50" data-profile="gestionnaire">Gestionnaire</button>
+              <button class="w-full text-left px-3 py-2 hover:bg-gray-50" data-profile="autorite">Autorité</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="flex flex-1">
+      <!-- Sidebar -->
+      <aside id="sidebar" class="bg-white h-full sidebar-expanded transition-all px-2 py-4">
+        <nav id="sidebarMenu" class="flex flex-col gap-2">
+          <!-- menu items inserted dynamically -->
+        </nav>
+      </aside>
+
+      <!-- Main Content -->
+      <main id="main" class="flex-1 p-6">
+        <div id="pageContent"></div>
+      </main>
+    </div>
+
+    <!-- Footer -->
+    <footer class="bg-white text-gray-600 text-sm p-3 flex justify-between items-center">
+      <div>© EIM Demo — Mentions légales • Contact</div>
+      <div>Version 0.1</div>
+    </footer>
+  </div>
+
+<script>
+// ---------- Mock data ----------
+const mock = {
+  profiles: {
+    usager: { label: 'Usager simple', avatar: 'https://dummyimage.com/32x32/ffb703/fff&text=U' },
+    pme: { label: 'Usager PME', avatar: 'https://dummyimage.com/32x32/2dd4bf/fff&text=P' },
+    technicien: { label: 'Technicien', avatar: 'https://dummyimage.com/32x32/f97316/fff&text=T' },
+    gestionnaire: { label: 'Gestionnaire', avatar: 'https://dummyimage.com/32x32/60a5fa/fff&text=G' },
+    autorite: { label: 'Autorité', avatar: 'https://dummyimage.com/32x32/a78bfa/fff&text=A' }
+  },
+  abonnements: [
+    { id: 1, utilisateur_id: 1, forfait_nom: 'Éclairage Basic', quantite: 10, unite: 'kWh', solde_credit: 1500, statut: 'actif', prix_mg: 5000 },
+    { id: 2, utilisateur_id: 2, forfait_nom: 'Pro PME 20kWh', quantite: 20, unite: 'kWh', solde_credit: 25000, statut: 'actif', prix_mg: 18000 }
+  ],
+  transactions: [
+    { id: 201, abonnement_id:1, type_service: 'recharge', montant: 5000, statut: 'validee', mode_paiement: 'Mobile Money', reference_transaction: 'MM-1001', date_transaction: '2026-06-01' },
+    { id: 202, abonnement_id:1, type_service: 'recharge', montant: 10000, statut: 'validee', mode_paiement: 'Carte', reference_transaction: 'CB-1002', date_transaction: '2026-05-20' },
+    { id: 203, abonnement_id:2, type_service: 'facture', montant: 24000, statut: 'validee', mode_paiement: 'Virement', reference_transaction: 'VR-3001', date_transaction: '2026-05-05' }
+  ],
+  consommations: Array.from({length: 30}).map((_,i)=>({ date: new Date(Date.now() - (29-i)*24*3600*1000).toISOString().slice(0,10), kwh: Number((Math.random()*0.6 + 0.4).toFixed(2)) })),
+  alerts: [ { id:1, zone:'Atelier', level:'critique', text:'Batterie faible', date:'2026-06-02'}, { id:2, zone:'Bureau', level:'alerte', text:'Pic de consommation', date:'2026-06-01' } ],
+  interventions: [ {id:11, equipement:'Onduleur 3kW', statut:'en_cours', desc:'Remplacement fusible', date:'2026-06-02'} ],
+  abonnés: [ {id:1, name:'Andry', type:'usager', statut:'actif'}, {id:2, name:'Société ABC', type:'pme', statut:'actif'} ],
+  techniciens: [ {id:1,name:'Rasoa', skills:['électrique','batteries'], available:true}, {id:2,name:'Mamy', skills:['maintenance'], available:false} ],
+  regions: [ {name:'Nord', taux_acces:40}, {name:'Sud', taux_acces:32} ]
+};
+
+let state = { profile: 'usager', page: 'dashboard' };
+
+// ---------- Menus per profile ----------
+const menus = {
+  usager: [
+    {key:'dashboard', label:'Tableau de bord', icon:'fa-chart-line'},
+    {key:'payments', label:'Paiements', icon:'fa-credit-card'},
+    {key:'forfaits', label:'Forfaits', icon:'fa-box'},
+    {key:'history', label:'Historique', icon:'fa-clock-rotate-left'},
+    {key:'settings', label:'Paramètres', icon:'fa-cog'}
+  ],
+  pme: [
+    {key:'dashboard', label:'Tableau de bord', icon:'fa-chart-line'},
+    {key:'payments', label:'Paiements & Factures', icon:'fa-file-invoice-dollar'},
+    {key:'forfaits', label:'Forfaits multi-zones', icon:'fa-layer-group'},
+    {key:'alerts', label:'Alertes multi-zones', icon:'fa-exclamation-triangle'},
+    {key:'timeslots', label:'Plages horaires', icon:'fa-clock'},
+    {key:'history', label:'Historique', icon:'fa-clipboard-list'},
+    {key:'settings', label:'Paramètres', icon:'fa-cog'}
+  ],
+  technicien: [
+    {key:'dashboard', label:'Tableau de bord', icon:'fa-wrench'},
+    {key:'intervention_form', label:'Expliquer intervention', icon:'fa-file-pen'},
+    {key:'interventions', label:'Interventions en cours', icon:'fa-tasks'},
+    {key:'alerts', label:'Alertes techniques', icon:'fa-bell'},
+    {key:'qr', label:'Scanner QR', icon:'fa-qrcode'},
+    {key:'settings', label:'Paramètres', icon:'fa-cog'}
+  ],
+  gestionnaire: [
+    {key:'alerts', label:'Alertes', icon:'fa-bell'},
+    {key:'abonnes', label:'Abonnés', icon:'fa-users'},
+    {key:'payg', label:'PAYG', icon:'fa-wallet'},
+    {key:'techs', label:'Carte technicien', icon:'fa-map-marker-alt'},
+    {key:'settings', label:'Paramètres', icon:'fa-cog'}
+  ],
+  autorite: [
+    {key:'rapport', label:'Rapport d\'impact', icon:'fa-chart-pie'},
+    {key:'export', label:'Export données', icon:'fa-file-export'},
+    {key:'plan', label:'Plan régional', icon:'fa-globe'},
+    {key:'settings', label:'Paramètres', icon:'fa-cog'}
+  ]
+};
+
+// ---------- Helpers ----------
+function el(q){ return document.querySelector(q); }
+function clear(elm){ elm.innerHTML = ''; }
+
+// ---------- Sidebar rendering ----------
+function renderSidebar(){
+  const menu = menus[state.profile] || [];
+  const container = el('#sidebarMenu');
+  clear(container);
+  menu.forEach(item =>{
+    const btn = document.createElement('button');
+    btn.className = 'w-full text-left px-3 py-2 flex items-center gap-3 hover:bg-gray-50 rounded-md';
+    btn.innerHTML = `<i class="fas ${item.icon} w-5"></i><span class="flex-1">${item.label}</span>`;
+    btn.onclick = ()=>{ navigate(item.key); };
+    container.appendChild(btn);
+  });
+}
+
+// ---------- Navigation & Profile ----------
+function setProfile(profile){
+  state.profile = profile;
+  el('#profileName').textContent = mock.profiles[profile].label;
+  el('#avatarImg').src = mock.profiles[profile].avatar;
+  renderSidebar();
+  navigate('dashboard');
+}
+
+function navigate(page){
+  state.page = page;
+  renderPage();
+}
+
+// ---------- Page renderers ----------
+function renderPage(){
+  const content = el('#pageContent');
+  clear(content);
+  const p = state.page;
+  // create container
+  const container = document.createElement('div');
+  container.className = 'space-y-4';
+  // dispatch
+  if(p === 'dashboard') container.appendChild(renderDashboard());
+  else if(p === 'payments') container.appendChild(renderPayments());
+  else if(p === 'payments' && state.profile==='pme') container.appendChild(renderPayments());
+  else if(p === 'forfaits') container.appendChild(renderForfaits());
+  else if(p === 'history') container.appendChild(renderHistory());
+  else if(p === 'settings') container.appendChild(renderSettings());
+  else if(p === 'alerts') container.appendChild(renderAlerts());
+  else if(p === 'timeslots') container.appendChild(renderTimeslots());
+  else if(p === 'intervention_form') container.appendChild(renderInterventionForm());
+  else if(p === 'interventions') container.appendChild(renderInterventionsList());
+  else if(p === 'qr') container.appendChild(renderQRScanner());
+  else if(p === 'abonnes') container.appendChild(renderAbonnes());
+  else if(p === 'payg') container.appendChild(renderPAYG());
+  else if(p === 'techs') container.appendChild(renderTechsMap());
+  else if(p === 'rapport') container.appendChild(renderRapport());
+  else if(p === 'export') container.appendChild(renderExport());
+  else if(p === 'plan') container.appendChild(renderPlan());
+  else container.appendChild(document.createTextNode('Page non implémentée'));
+  content.appendChild(container);
+}
+
+// ---------- Components for pages ----------
+function renderDashboard(){
+  const wrap = document.createElement('div');
+  wrap.className = 'grid grid-cols-1 md:grid-cols-3 gap-4';
+
+  // card 1: summary
+  const card1 = document.createElement('div'); card1.className='card';
+  card1.innerHTML = `<h3 class="text-lg font-semibold">Résumé</h3><div class="mt-3 grid grid-cols-1 gap-2">`+
+    `<div class="flex justify-between"><div>Forfait</div><div>${mock.abonnements[0].forfait_nom}</div></div>`+
+    `<div class="flex justify-between"><div>Solde crédit</div><div>${mock.abonnements[0].solde_credit} MGA</div></div>`+
+    `<div class="flex justify-between"><div>Consommation jour</div><div>${mock.consommations.slice(-1)[0].kwh} kWh</div></div>`+
+    `</div>`;
+  wrap.appendChild(card1);
+
+  // card 2: chart
+  const card2 = document.createElement('div'); card2.className='card col-span-1 md:col-span-2';
+  card2.innerHTML = `<div class="flex justify-between items-center"><h3 class="text-lg font-semibold">Courbe de puissance (24h)</h3><div class="text-sm text-gray-500">Mise à jour toutes les 5s</div></div><canvas id="chartConsumption" style="height:200px"></canvas>`;
+  wrap.appendChild(card2);
+
+  setTimeout(()=>{ renderChart(); },100);
+
+  // card 3: actions quick
+  const card3 = document.createElement('div'); card3.className='card';
+  card3.innerHTML = `<h3 class="text-lg font-semibold">Actions rapides</h3><div class="mt-3 flex flex-col gap-2">`+
+    `<button class="px-3 py-2 bg-blue-600 text-white rounded-md" onclick="navigate('payments')">Recharger (rapide)</button>`+
+    `<button class="px-3 py-2 bg-green-600 text-white rounded-md" onclick="navigate('forfaits')">Voir forfait</button>`+
+    `<button class="px-3 py-2 bg-yellow-500 text-white rounded-md" onclick="navigate('history')">Historique</button>`+
+    `</div>`;
+  wrap.appendChild(card3);
+
+  return wrap;
+}
+
+function renderChart(){
+  const ctx = document.getElementById('chartConsumption').getContext('2d');
+  const labels = mock.consommations.slice(-24).map(c=>c.date.slice(11) || c.date);
+  const data = mock.consommations.slice(-24).map(c=>c.kwh);
+  if(window.myChart) window.myChart.destroy();
+  window.myChart = new Chart(ctx, { type:'line', data:{ labels, datasets:[{ label:'kW', data, borderColor:'#2563eb', backgroundColor:'rgba(37,99,235,0.08)', tension:0.3 }] }, options:{ responsive:true, plugins:{ legend:{display:false}} } });
+}
+
+function renderPayments(){
+  const div = document.createElement('div'); div.className='space-y-4';
+  const card = document.createElement('div'); card.className='card';
+  const forfait = mock.abonnements[0];
+  card.innerHTML = `<h2 class='text-lg font-semibold'>Paiements</h2>
+    <p class='text-sm text-gray-600'>Recharge express ou montant personnalisé. Modes: Mobile Money, Carte, Crédit.</p>
+    <div class='mt-4 grid grid-cols-1 md:grid-cols-2 gap-4'>
+      <div>
+        <div class='mb-2 font-medium'>Montants express</div>
+        <div class='flex gap-2'>
+          <button class='btn-amount px-3 py-2 bg-gray-100 rounded'>5 €</button>
+          <button class='btn-amount px-3 py-2 bg-gray-100 rounded'>10 €</button>
+          <button class='btn-amount px-3 py-2 bg-gray-100 rounded'>20 €</button>
+        </div>
+        <div class='mt-3'>
+          <label class='block text-sm'>Montant personnalisé (€)</label>
+          <input id='customAmount' type='number' class='mt-1 p-2 border rounded w-full' placeholder='Ex: 15' />
+        </div>
+        <div class='mt-3'>
+          <label class='block text-sm'>Mode paiement</label>
+          <select id='payMethod' class='mt-1 p-2 border rounded w-full'>
+            <option value='mobile_money'>Mobile Money</option>
+            <option value='carte_bancaire'>Carte bancaire</option>
+            <option value='credit_enregistre'>Crédit pré-enregistré</option>
+          </select>
+        </div>
+        <div class='mt-3'>
+          <label class='inline-flex items-center'><input id='autoRecharge' type='checkbox' class='mr-2'/> Rechargement automatique</label>
+          <input id='autoThreshold' class='mt-2 p-2 border rounded w-full' type='number' placeholder='Seuil en MGA'/>
+        </div>
+        <div class='mt-3 flex gap-2'>
+          <button id='btnPayNow' class='px-4 py-2 bg-blue-600 text-white rounded'>Payer maintenant</button>
+          <button id='btnPayReminder' class='px-4 py-2 bg-orange-500 text-white rounded'>Payer rappel consommation</button>
+        </div>
+        <div id='payMsg' class='mt-2 text-sm text-green-600'></div>
+      </div>
+
+      <div>
+        <div class='font-medium'>Historique rapide</div>
+        <ul class='mt-2 space-y-2'>
+          ${mock.transactions.filter(t=>t.abonnement_id===forfait.id).slice(0,5).map(t=>`<li class='p-2 bg-gray-50 rounded'>${t.date_transaction} • ${t.type_service} • ${t.montant} MGA • ${t.mode_paiement}</li>`).join('')}
+        </ul>
+      </div>
+    </div>`;
+
+  div.appendChild(card);
+
+  // attach actions
+  setTimeout(()=>{
+    document.querySelectorAll('.btn-amount').forEach(b=>b.addEventListener('click', e=>{ document.getElementById('customAmount').value = b.textContent.replace(' €',''); }));
+    document.getElementById('btnPayNow').onclick = async ()=>{
+      const amount = Number(document.getElementById('customAmount').value) || 0;
+      const method = document.getElementById('payMethod').value;
+      const auto = document.getElementById('autoRecharge').checked;
+      const threshold = Number(document.getElementById('autoThreshold').value) || 0;
+      document.getElementById('payMsg').textContent = 'Paiement en cours... (simulation)';
+      // simulate API call
+      setTimeout(()=>{ document.getElementById('payMsg').textContent = `Paiement de ${amount} € via ${method.replace('_',' ')} enregistré.`; },800);
+    };
+    document.getElementById('btnPayReminder').onclick = ()=>{ document.getElementById('payMsg').textContent = 'Rappel de consommation payé (simulation).'; };
+  },50);
+
+  return div;
+}
+
+function renderForfaits(){
+  const div = document.createElement('div'); div.className='space-y-4';
+  const f = mock.abonnements[0];
+  const progress = Math.min(100, ( (f.quantite - (mock.consommations.slice(-1)[0].kwh || 0)) / f.quantite) * 100 );
+  const card = document.createElement('div'); card.className='card';
+  card.innerHTML = `<h2 class='text-lg font-semibold'>Forfait en cours</h2>
+    <div class='mt-3'>
+      <div class='flex justify-between'><div>${f.forfait_nom}</div><div>${f.quantite} ${f.unite}</div></div>
+      <div class='mt-3'>
+        <div class='w-full bg-gray-200 h-4 rounded overflow-hidden'><div style='width:${progress}% ' class='h-4 bg-green-500'></div></div>
+        <div class='text-sm text-gray-600 mt-1'>Restant estimé : ${(f.quantite - mock.consommations.slice(-1)[0].kwh).toFixed(2)} kWh</div>
+      </div>
+      <div class='mt-3 flex gap-2'>
+        <button class='px-3 py-2 bg-blue-600 text-white rounded' onclick="navigate('payments')">Recharger ce forfait</button>
+        <button class='px-3 py-2 bg-gray-100 rounded'>Programmer alertes</button>
+      </div>
+      <div class='mt-3 text-sm text-gray-700'>Suggestion: ${ f.quantite < 12 ? 'Passe au forfait supérieur (20 kWh) pour éviter coupures' : 'Forfait adapté' }</div>
+    </div>`;
+  div.appendChild(card);
+
+  const hist = document.createElement('div'); hist.className='card';
+  hist.innerHTML = `<h3 class='font-semibold'>Mini historique (3 cycles)</h3><ul class='mt-2'>`+
+    mock.transactions.slice(0,3).map(t=>`<li class='py-1'>${t.date_transaction} • ${t.montant} MGA • ${t.type_service}</li>`).join('') +'</ul>';
+  div.appendChild(hist);
+  return div;
+}
+
+function renderHistory(){
+  const card = document.createElement('div'); card.className='card';
+  card.innerHTML = `<h2 class='text-lg font-semibold'>Historique de consommation</h2>
+    <div class='mt-2 flex gap-2 items-center'><label>Mois</label><select id='histMonth' class='p-2 border rounded'><option>2026-06</option><option>2026-05</option></select>
+    <button id='exportCsv' class='ml-4 px-3 py-1 bg-gray-100 rounded'>Exporter CSV</button></div>
+    <div class='mt-3 overflow-auto'><table class='w-full text-sm'><thead><tr class='text-left'><th>Date</th><th>kWh</th></tr></thead><tbody id='histRows'></tbody></table></div>`;
+  setTimeout(()=>{
+    const rows = mock.consommations.slice(-14).map(c=>`<tr><td>${c.date}</td><td>${c.kwh}</td></tr>`).join('');
+    document.getElementById('histRows').innerHTML = rows;
+    document.getElementById('exportCsv').onclick = ()=>{
+      const csv = 'date,kwh\n' + mock.consommations.map(c=>`${c.date},${c.kwh}`).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'consommation.csv'; a.click();
+    };
+  },50);
+  return card;
+}
+
+function renderSettings(){
+  const div = document.createElement('div'); div.className='space-y-4';
+  const card = document.createElement('div'); card.className='card';
+  card.innerHTML = `<h2 class='text-lg font-semibold'>Paramètres</h2>
+    <div class='grid grid-cols-1 md:grid-cols-2 gap-4 mt-4'>
+    <div class='card bg-white'>
+      <h3 class='font-medium'>Changer de mot de passe</h3>
+      <input placeholder='Ancien mot de passe' type='password' class='mt-2 p-2 border rounded w-full' />
+      <input placeholder='Nouveau mot de passe' type='password' class='mt-2 p-2 border rounded w-full' />
+      <input placeholder='Confirmer' type='password' class='mt-2 p-2 border rounded w-full' />
+      <button class='mt-2 px-3 py-2 bg-blue-600 text-white rounded'>Enregistrer</button>
+    </div>
+    <div class='card bg-white'>
+      <h3 class='font-medium'>Notifications</h3>
+      <label class='block'><input type='checkbox' checked/> Alertes</label>
+      <label class='block'><input type='checkbox' checked/> Pannes</label>
+      <label class='block'><input type='checkbox'/> Factures (email)</label>
+      <label class='block'><input type='checkbox'/> SMS</label>
+    </div>
+
+    <div class='card bg-white'>
+      <h3 class='font-medium'>Langue & Thème</h3>
+      <select class='mt-2 p-2 border rounded w-full'><option>Français</option><option>English</option><option>Malagasy</option></select>
+      <div class='mt-2'>
+        <label class='inline-flex items-center'><input type='radio' name='theme' checked class='mr-2'/> Clair</label>
+        <label class='inline-flex items-center ml-2'><input type='radio' name='theme' class='mr-2'/> Sombre</label>
+        <label class='inline-flex items-center ml-2'><input type='radio' name='theme' class='mr-2'/> Système</label>
+      </div>
+    </div>
+
+    <div class='card bg-white'>
+      <h3 class='font-medium'>Contacts & Sécurité</h3>
+      <input placeholder='Téléphone' class='mt-2 p-2 border rounded w-full'/>
+      <input placeholder='Email secours' class='mt-2 p-2 border rounded w-full'/>
+      <label class='block mt-2'><input type='checkbox'/> Double authentification</label>
+      <div class='mt-2'><button class='px-3 py-2 bg-red-500 text-white rounded'>Déconnexion de tous les appareils</button></div>
+    </div>
+
+    <div class='card bg-white md:col-span-2'>
+      <h3 class='font-medium'>Préférences d'affichage & Confidentialité</h3>
+      <label>Unité</label>
+      <select class='mt-1 p-2 border rounded'><option>kWh</option><option>Wh</option></select>
+      <label class='mt-2'>Format date</label>
+      <select class='mt-1 p-2 border rounded'><option>DD/MM/YYYY</option><option>MM/DD/YYYY</option></select>
+      <div class='mt-3'><button class='px-3 py-2 bg-gray-100 rounded'>Télécharger mes données (RGPD)</button>
+      <button class='ml-2 px-3 py-2 bg-gray-100 rounded'>Demande suppression compte</button></div>
+    </div>
+
+    <div class='card bg-white md:col-span-2'>
+      <h3 class='font-medium'>Paramètres avancés (gestionnaire / autorité)</h3>
+      <label>Seuils par défaut</label>
+      <input class='mt-1 p-2 border rounded w-full' placeholder='Ex: 0.8 kW' />
+      <label class='mt-2'>SLA (heures)</label>
+      <input class='mt-1 p-2 border rounded w-full' placeholder='Ex: 48' />
+      <label class='mt-2'>Devise</label>
+      <select class='mt-1 p-2 border rounded'><option>MGA</option><option>EUR</option></select>
+    </div>
+
+    </div>`;
+  div.appendChild(card);
+  return div;
+}
+
+// simple placeholders for other pages
+function renderAlerts(){ const c=document.createElement('div'); c.className='card'; c.innerHTML='<h2 class="font-semibold">Alertes multi-zones</h2><ul class="mt-2">'+mock.alerts.map(a=>`<li class="p-2 bg-red-50 rounded mb-2">${a.zone} • ${a.level} • ${a.text} • ${a.date}</li>`).join('')+'</ul>'; return c; }
+function renderTimeslots(){ const c=document.createElement('div'); c.className='card'; c.innerHTML='<h2 class="font-semibold">Plages horaires</h2><p class="text-sm">Programmation simple (exemples)</p>'; return c; }
+function renderInterventionForm(){ const c=document.createElement('div'); c.className='card'; c.innerHTML=`<h2 class='font-semibold'>Formulaire intervention</h2><input placeholder='Équipement' class='mt-2 p-2 border rounded w-full'/><select class='mt-2 p-2 border rounded w-full'><option>maintenance</option></select><textarea placeholder='Description' class='mt-2 p-2 border rounded w-full'></textarea><div class='mt-2'><button class='px-3 py-2 bg-blue-600 text-white rounded'>Soumettre</button></div>`; return c; }
+function renderInterventionsList(){ const c=document.createElement('div'); c.className='card'; c.innerHTML='<h2 class="font-semibold">Interventions en cours</h2><ul class="mt-2">'+mock.interventions.map(i=>`<li class="p-2 bg-gray-50 rounded mb-2">${i.equipement} • ${i.statut} • ${i.desc}</li>`).join('')+'</ul>'; return c; }
+function renderQRScanner(){ const c=document.createElement('div'); c.className='card'; c.innerHTML='<h2 class="font-semibold">Scanner QR (simulation)</h2><input placeholder="Collez le code/ID" class="mt-2 p-2 border rounded w-full"/>'; return c; }
+function renderAbonnes(){ const c=document.createElement('div'); c.className='card'; c.innerHTML='<h2 class="font-semibold">Abonnés</h2><ul class="mt-2">'+mock.abonnés.map(a=>`<li class="p-2 bg-gray-50 rounded mb-2">${a.name} • ${a.type} • ${a.statut}</li>`).join('')+'</ul>'; return c; }
+function renderPAYG(){ const c=document.createElement('div'); c.className='card'; c.innerHTML='<h2 class="font-semibold">PAYG - Suivi compteurs prépayés</h2><p class="text-sm">Liste & état</p>'; return c; }
+function renderTechsMap(){ const c=document.createElement('div'); c.className='card'; c.innerHTML='<h2 class="font-semibold">Carte technicien</h2><p class="text-sm">Annuaire & disponibilité</p>'; return c; }
+function renderRapport(){ const c=document.createElement('div'); c.className='card'; c.innerHTML='<h2 class="font-semibold">Rapport d\'impact</h2><p class="text-sm">Sélectionnez période et territoire</p>'; return c; }
+function renderExport(){ const c=document.createElement('div'); c.className='card'; c.innerHTML='<h2 class="font-semibold">Export données</h2><p class="text-sm">Choisissez type & format</p>'; return c; }
+function renderPlan(){ const c=document.createElement('div'); c.className='card'; c.innerHTML='<h2 class="font-semibold">Plan régional</h2><p class="text-sm">Carte / tableau des zones</p>'; return c; }
+
+// ---------- Events: profile menu, sidebar toggle ----------
+el('#profileBtn').addEventListener('click', ()=> el('#profileMenu').classList.toggle('hidden'));
+Array.from(document.querySelectorAll('#profileMenu button[data-profile]')).forEach(b=> b.addEventListener('click', (e)=>{ setProfile(e.target.getAttribute('data-profile')); el('#profileMenu').classList.add('hidden'); }));
+
+el('#btnToggleSidebar').addEventListener('click', ()=>{
+  const sb = el('#sidebar'); sb.classList.toggle('sidebar-collapsed'); sb.classList.toggle('sidebar-expanded');
+});
+
+// initial render
+setProfile(state.profile);
+
+</script>
+</body>
+</html>

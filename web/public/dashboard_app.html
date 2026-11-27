@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>EIM - Interface démo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/js/all.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    /* small helpers */
+    .sidebar-open { transform: translateX(0); }
+    .sidebar-closed { transform: translateX(-100%); }
+    .eco-vert { background: #d1fae5; }
+    .eco-orange { background: #fff7ed; }
+    .eco-rouge { background: #fee2e2; }
+    .scrollarea { max-height: 60vh; overflow:auto }
+  </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+  <div id="app" class="min-h-screen flex flex-col">
+    <!-- Header -->
+    <header class="bg-white shadow p-4 flex items-center justify-between">
+      <div class="flex items-center gap-4">
+        <button id="toggleSidebar" class="p-2 rounded bg-gray-100 hover:bg-gray-200"><i class="fa fa-bars"></i></button>
+        <div class="text-xl font-bold">EIM Demo</div>
+        <div class="text-sm text-gray-500">Prototype - Dashboard multi-profil</div>
+      </div>
+      <div class="flex items-center gap-4">
+        <button id="notifications" class="p-2 rounded bg-gray-100 hover:bg-gray-200"><i class="fa fa-bell"></i></button>
+        <div class="relative">
+          <button id="profileBtn" class="flex items-center gap-2 p-2 rounded bg-gray-100 hover:bg-gray-200">
+            <img src="https://placehold.co/32x32" class="rounded-full" alt="avatar">
+            <span id="profileRole">Usager</span>
+            <i class="fa fa-caret-down"></i>
+          </button>
+          <div id="profileMenu" class="hidden absolute right-0 mt-2 bg-white shadow rounded p-2">
+            <div class="text-sm">Changer de profil</div>
+            <hr class="my-2" />
+            <div class="flex flex-col text-sm">
+              <button class="profileSwitch p-1" data-role="usager">Usager</button>
+              <button class="profileSwitch p-1" data-role="pme">PME</button>
+              <button class="profileSwitch p-1" data-role="technicien">Technicien</button>
+              <button class="profileSwitch p-1" data-role="gestionnaire">Gestionnaire</button>
+              <button class="profileSwitch p-1" data-role="autorite">Autorité</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="flex flex-1">
+      <!-- Sidebar -->
+      <aside id="sidebar" class="bg-white w-64 p-4 border-r h-full transition-transform sidebar-open">
+        <div class="mb-4">
+          <h3 class="font-semibold">Menu</h3>
+          <p class="text-xs text-gray-500">Navigation profil : <span id="sidebarRole">Usager</span></p>
+        </div>
+        <nav id="menuList" class="flex flex-col gap-1 text-sm">
+          <!-- menu items injected here -->
+        </nav>
+        <div class="mt-6">
+          <button id="settingsBtn" class="w-full text-left p-2 rounded hover:bg-gray-50">⚙️ Paramètres</button>
+        </div>
+        <div class="mt-4 text-xs text-gray-400">Version 0.1 • Prototype</div>
+      </aside>
+
+      <!-- Main content -->
+      <main class="flex-1 p-6">
+        <div id="mainContent" class="grid grid-cols-1 gap-4">
+          <!-- dynamic content -->
+        </div>
+      </main>
+    </div>
+
+    <footer class="bg-white border-t p-4 text-sm text-gray-500 text-center">
+      © 2026 EIM Demo — Mentions légales • Contact • v0.1
+    </footer>
+  </div>
+
+  <script>
+    // Mock data
+    const mock = {
+      usager: {
+        forfait: { nom: 'Éclairage Basic', type: 'electricite', quantite: 10, unite: 'kWh', prix: 5000 },
+        solde: 12000,
+        consommationJour: 2.4,
+        transactions: [
+          { id:1, date:'2026-06-01', montant:5000, methode:'Mobile Money' },
+          { id:2, date:'2026-05-20', montant:10000, methode:'Carte' }
+        ]
+      },
+      pme: {
+        forfaits: [
+          { zone:'Atelier', nom:'PME Standard', quantite:50, reste:12 },
+          { zone:'Bureau', nom:'PME Bureau', quantite:30, reste:6 }
+        ],
+        solde: 450000,
+        transactions: [ { id:5, date:'2026-06-01', montant:120000, methode:'Virement', tva: 0.2 } ]
+      },
+      technicien: { interventions:[{id:1,equipement:'Générateur', statut:'en_cours', critique:'haute'}], alertes:[{id:1,msg:'Batterie faible', niveau:'critique'}] },
+      gestionnaire: { abonnés:[{id:1,nom:'Usager A',type:'usager'},{id:2,nom:'PME B',type:'pme'}], pannes:[{id:1,etat:'à traiter',equipe:null}] },
+      autorite: { rapports:[{id:1,mois:'2026-05',impact:'faible'}] }
+    };
+
+    // Pages by profile
+    const profileMenus = {
+      usager: [
+        { key:'payments', label:'Paiements' },
+        { key:'forfaits', label:'Forfaits' },
+        { key:'history', label:'Historique' },
+        { key:'meter', label:'Consommation temps réel' },
+      ],
+      pme: [
+        { key:'payments', label:'Paiements' },
+        { key:'forfaits', label:'Forfaits multi-zones' },
+        { key:'zones', label:'Alertes multi-zones' },
+        { key:'schedules', label:'Plages horaires' },
+        { key:'history', label:'Historique analytique' }
+      ],
+      technicien: [
+        { key:'intervention_form', label:'Expliquer intervention' },
+        { key:'interventions', label:'Interventions en cours' },
+        { key:'tech_alerts', label:'Alertes' },
+        { key:'qr', label:'Scanner QR' }
+      ],
+      gestionnaire: [
+        { key:'alerts', label:'Voir alertes' },
+        { key:'manage_faults', label:'Gérer pannes' },
+        { key:'subscribers', label:'Abonnés' },
+        { key:'payg', label:'PAYG' },
+        { key:'tech_map', label:'Carte technicien' }
+      ],
+      autorite: [
+        { key:'impact', label:'Rapport d\'impact' },
+        { key:'export', label:'Export données' },
+        { key:'plan', label:'Plan régional' }
+      ]
+    };
+
+    // Render helpers
+    const menuList = document.getElementById('menuList');
+    const mainContent = document.getElementById('mainContent');
+    const sidebarRole = document.getElementById('sidebarRole');
+    const profileRole = document.getElementById('profileRole');
+
+    let currentProfile = 'usager';
+
+    function renderMenu(profile){
+      menuList.innerHTML=''; sidebarRole.textContent = profile.charAt(0).toUpperCase()+profile.slice(1);
+      profileRole.textContent = profile.charAt(0).toUpperCase()+profile.slice(1);
+      profileMenus[profile].forEach(item=>{
+        const btn = document.createElement('button');
+        btn.className='text-left p-2 rounded hover:bg-gray-50';
+        btn.textContent = item.label;
+        btn.onclick = ()=>navigateTo(item.key);
+        menuList.appendChild(btn);
+      });
+    }
+
+    function navigateTo(key){
+      mainContent.innerHTML='';
+      switch(currentProfile){
+        case 'usager': renderUsager(key); break;
+        case 'pme': renderPME(key); break;
+        case 'technicien': renderTechnicien(key); break;
+        case 'gestionnaire': renderGestionnaire(key); break;
+        case 'autorite': renderAutorite(key); break;
+      }
+    }
+
+    // Usager renderers
+    function renderUsager(key){
+      const data = mock.usager;
+      if(key==='payments'){
+        mainContent.innerHTML = `
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="card bg-white p-4 rounded shadow">
+              <h3 class="font-semibold mb-2">Paiement - Rechargement</h3>
+              <div class="flex gap-2 mb-2">
+                <button class="px-3 py-2 rounded bg-blue-500 text-white" onclick="quickPay(5)">5 €</button>
+                <button class="px-3 py-2 rounded bg-blue-500 text-white" onclick="quickPay(10)">10 €</button>
+                <button class="px-3 py-2 rounded bg-blue-500 text-white" onclick="quickPay(20)">20 €</button>
+              </div>
+              <div class="mb-2">
+                <label class="text-sm">Montant personnalisé</label>
+                <input id="customAmt" type="number" class="w-full p-2 border rounded" placeholder="Ex: 15" />
+              </div>
+              <div class="mb-2">
+                <label class="text-sm">Mode</label>
+                <select id="payMethod" class="w-full p-2 border rounded"><option value="mobile_money">Mobile Money</option><option value="carte">Carte</option><option value="credit">Crédit</option></select>
+              </div>
+              <div class="flex gap-2">
+                <button class="px-3 py-2 rounded bg-green-500 text-white" onclick="doPay()">Payer</button>
+                <button class="px-3 py-2 rounded bg-gray-200" onclick="toggleAuto()">Rechargement auto</button>
+              </div>
+            </div>
+            <div class="card bg-white p-4 rounded shadow">
+              <h3 class="font-semibold mb-2">Historique rapide</h3>
+              <ul>
+                ${data.transactions.map(t=>`<li class="py-1 border-b">${t.date} — ${t.montant} MGA — ${t.methode}</li>`).join('')}
+              </ul>
+            </div>
+          </div>
+        `;
+      } else if(key==='forfaits'){
+        mainContent.innerHTML = `
+          <div class="card bg-white p-4 rounded shadow">
+            <h3 class="font-semibold">Forfait en cours</h3>
+            <div class="mt-2">Nom: <strong>${data.forfait.nom}</strong></div>
+            <div>Type: ${data.forfait.type}</div>
+            <div class="mt-4">
+              <div class="w-full bg-gray-200 h-4 rounded">
+                <div style="width:${(100 - (data.consumptionDayPercent || (data.consumptionDayPercent= (data.consumptionJour||2.4)/data.forfait.quantite*100)))}%" class="bg-green-500 h-4 rounded"></div>
+              </div>
+              <div class="mt-2">Restant: ${data.forfait.quantite - (data.consumptionJour||2.4)} ${data.forfait.unite}</div>
+            </div>
+            <div class="mt-4 flex gap-2">
+              <button class="px-3 py-2 rounded bg-blue-500 text-white" onclick="navigateTo('payments')">Recharger ce forfait</button>
+              <button class="px-3 py-2 rounded bg-gray-200">Programmer alertes</button>
+            </div>
+          </div>
+        `;
+      } else if(key==='history'){
+        mainContent.innerHTML = `
+          <div class="card bg-white p-4 rounded shadow">
+            <h3 class="font-semibold">Historique des consommations</h3>
+            <p class="text-sm text-gray-500">Filtre par période (jour / semaine)</p>
+            <table class="w-full mt-2 table-auto text-sm">
+              <thead><tr class="text-left"><th>Date</th><th>kWh</th><th>Coût</th></tr></thead>
+              <tbody>
+                <tr><td>2026-06-01</td><td>1.2</td><td>500</td></tr>
+                <tr><td>2026-05-31</td><td>1.1</td><td>450</td></tr>
+              </tbody>
+            </table>
+            <div class="mt-2"><button class="px-2 py-1 bg-gray-200 rounded" onclick="exportCSV()">Exporter CSV</button></div>
+          </div>
+        `;
+      } else if(key==='meter'){
+        mainContent.innerHTML = `
+          <div class="card bg-white p-4 rounded shadow">
+            <h3 class="font-semibold">Consommation temps réel</h3>
+            <canvas id="chartMeter" height="80"></canvas>
+            <div class="mt-2 grid grid-cols-3 gap-2">
+              <div class="p-2 bg-gray-50 rounded">Instantané: <strong id="instVal">0.42 kW</strong></div>
+              <div class="p-2 bg-gray-50 rounded">Aujourd'hui: <strong id="todayVal">2.4 kWh</strong></div>
+              <div class="p-2 bg-gray-50 rounded">Score: <strong id="ecoVal">ORANGE</strong></div>
+            </div>
+          </div>
+        `;
+        initMeterChart();
+      }
+    }
+
+    function quickPay(v){ document.getElementById('customAmt').value = v; }
+    function doPay(){
+      const amt = Number(document.getElementById('customAmt').value || 0);
+      const m = document.getElementById('payMethod').value;
+      alert('Paiement simulé: ' + amt + ' via ' + m);
+    }
+    function toggleAuto(){ alert('Rechargement automatique configuré (simulation)'); }
+    function exportCSV(){ alert('Export CSV (simulation)'); }
+
+    function initMeterChart(){
+      const ctx = document.getElementById('chartMeter').getContext('2d');
+      const labels = Array.from({length:12}).map((_,i)=>i);
+      const data = Array.from({length:12}).map(()=>Math.random()*0.8+0.2);
+      window.meterChart = new Chart(ctx, { type:'line', data:{ labels, datasets:[{label:'kW', data, borderColor:'#3b82f6', fill:false }] }, options:{ animation:false, scales:{ y:{ beginAtZero:true } } } });
+      setInterval(()=>{
+        const next = Math.random()*0.9+0.1;
+        meterChart.data.datasets[0].data.push(next);
+        meterChart.data.datasets[0].data.shift();
+        meterChart.update();
+        document.getElementById('instVal').textContent = next.toFixed(2) + ' kW';
+      },5000);
+    }
+
+    // PME renderers
+    function renderPME(key){
+      const data = mock.pme;
+      if(key==='payments'){
+        mainContent.innerHTML = `
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="card bg-white p-4 rounded shadow">
+              <h3 class="font-semibold">Paiement PME</h3>
+              <p>Facture = montant + TVA 20%</p>
+              <div class="mt-2">Dernière facture: <strong>120000 MGA</strong></div>
+              <div class="mt-4">
+                <button class="px-3 py-2 bg-green-500 text-white rounded" onclick="alert('Paiement PME simulé')">Payer facture</button>
+              </div>
+            </div>
+            <div class="card bg-white p-4 rounded shadow">
+              <h3 class="font-semibold">Historique rapide</h3>
+              ${data.transactions.map(t=>`<div class="py-1 border-b">${t.date} — ${t.montant} MGA — TVA ${t.tva*100}%</div>`).join('')}
+            </div>
+          </div>
+        `;
+      } else if(key==='forfaits'){
+        mainContent.innerHTML = `
+          <div class="grid md:grid-cols-2 gap-4">
+            ${data.forfaits.map(f=>`<div class="card bg-white p-4 rounded shadow"><h4>${f.zone} — ${f.nom}</h4><div>Quantité: ${f.quantite} kWh</div><div>Restant: ${f.reste} kWh</div><button class='mt-2 px-2 py-1 bg-blue-600 text-white rounded'>Recharger</button></div>`).join('')}
+          </div>
+        `;
+      } else if(key==='zones'){
+        mainContent.innerHTML = `<div class='card bg-white p-4 rounded shadow'><h3>Alertes multi-zones</h3><div>${data.forfaits.map(z=>`<div class='py-1'>${z.zone}: seuil 0.8kW — <button class='px-2 py-1 bg-gray-200 rounded'>Modifier</button></div>`).join('')}</div></div>`;
+      } else if(key==='schedules'){
+        mainContent.innerHTML = `<div class='card bg-white p-4 rounded shadow'><h3>Plages horaires</h3><p>Configurer horaires (simulation)</p></div>`;
+      } else if(key==='history'){
+        mainContent.innerHTML = `<div class='card bg-white p-4 rounded shadow'><h3>Historique analytique</h3><p>Export par centre de coût (simulation)</p></div>`;
+      }
+    }
+
+    // Technicien render
+    function renderTechnicien(key){
+      const data = mock.technicien;
+      if(key==='intervention_form'){
+        mainContent.innerHTML = `
+          <div class='card bg-white p-4 rounded shadow'>
+            <h3>Expliquer intervention</h3>
+            <div class='grid gap-2'>
+              <input placeholder='Type d\'intervention' class='p-2 border rounded' />
+              <input placeholder='Équipement' class='p-2 border rounded' />
+              <textarea placeholder='Description' class='p-2 border rounded'></textarea>
+              <div class='flex gap-2'><button class='px-3 py-2 bg-blue-500 text-white rounded'>Envoyer</button><button class='px-3 py-2 bg-gray-200 rounded'>Annuler</button></div>
+            </div>
+          </div>
+        `;
+      } else if(key==='interventions'){
+        mainContent.innerHTML = `<div class='card bg-white p-4 rounded shadow'><h3>Interventions en cours</h3>${data.interventions.map(i=>`<div class='py-1 border-b'>${i.equipement} — ${i.statut}</div>`).join('')}</div>`;
+      } else if(key==='tech_alerts'){
+        mainContent.innerHTML = `<div class='card bg-white p-4 rounded shadow'><h3>Alertes</h3>${data.alertes.map(a=>`<div class='py-1 border-b'>${a.msg} — ${a.niveau}</div>`).join('')}</div>`;
+      } else if(key==='qr'){
+        mainContent.innerHTML = `<div class='card bg-white p-4 rounded shadow'><h3>Scanner QR (simulation)</h3><input placeholder='Saisir ID équipement' class='p-2 border rounded' /><div class='mt-2'><button class='px-2 py-1 bg-blue-500 text-white rounded'>Identifier</button></div></div>`;
+      }
+    }
+
+    // Gestionnaire render
+    function renderGestionnaire(key){
+      const data = mock.gestionnaire;
+      if(key==='alerts'){
+        mainContent.innerHTML = `<div class='card bg-white p-4 rounded shadow'><h3>Voir alertes</h3><div>${data.pannes.map(p=>`<div class='py-1 border-b'>${p.id} — ${p.etat}</div>`).join('')}</div></div>`;
+      } else if(key==='manage_faults'){
+        mainContent.innerHTML = `<div class='card bg-white p-4 rounded shadow'><h3>Gérer pannes (kanban simulation)</h3><div class='grid grid-cols-3 gap-2'><div class='p-2 bg-gray-50 rounded'>À traiter</div><div class='p-2 bg-gray-50 rounded'>En cours</div><div class='p-2 bg-gray-50 rounded'>Résolu</div></div></div>`;
+      } else if(key==='subscribers'){
+        mainContent.innerHTML = `<div class='card bg-white p-4 rounded shadow'><h3>Abonnés</h3><table class='w-full text-sm'><thead><tr><th>ID</th><th>Nom</th><th>Type</th></tr></thead><tbody>${data.abonnés.map(a=>`<tr><td>${a.id}</td><td>${a.nom}</td><td>${a.type}</td></tr>`).join('')}</tbody></table></div>`;
+      } else if(key==='payg'){
+        mainContent.innerHTML = `<div class='card bg-white p-4 rounded shadow'><h3>PAYG</h3><p>Suivi des compteurs prépayés</p></div>`;
+      } else if(key==='tech_map'){
+        mainContent.innerHTML = `<div class='card bg-white p-4 rounded shadow'><h3>Carte technicien</h3><p>Annuaire (simulation)</p></div>`;
+      }
+    }
+
+    // Autorité render
+    function renderAutorite(key){
+      const data = mock.autorite;
+      if(key==='impact'){
+        mainContent.innerHTML = `<div class='card bg-white p-4 rounded shadow'><h3>Rapport d'impact</h3><p>Formulaire de sélection et bouton générer (simulation)</p></div>`;
+      } else if(key==='export'){
+        mainContent.innerHTML = `<div class='card bg-white p-4 rounded shadow'><h3>Export données</h3><p>Type, filtre, format (CSV/JSON)</p></div>`;
+      } else if(key==='plan'){
+        mainContent.innerHTML = `<div class='card bg-white p-4 rounded shadow'><h3>Plan régional</h3><p>Carte / tableau des zones</p></div>`;
+      }
+    }
+
+    // Settings common page
+    function renderSettings(){
+      mainContent.innerHTML = `
+        <div class='card bg-white p-4 rounded shadow'>
+          <h3>Paramètres</h3>
+          <div class='grid md:grid-cols-2 gap-4 mt-4'>
+            <div>
+              <h4 class='font-semibold'>Changer de mot de passe</h4>
+              <input placeholder='Ancien mot de passe' class='p-2 border rounded w-full' type='password' />
+              <input placeholder='Nouveau mot de passe' class='p-2 border rounded w-full mt-2' type='password' />
+              <input placeholder='Confirmation' class='p-2 border rounded w-full mt-2' type='password' />
+              <button class='mt-2 px-3 py-2 bg-blue-500 text-white rounded'>Changer</button>
+            </div>
+            <div>
+              <h4 class='font-semibold'>Notifications</h4>
+              <div><label><input type='checkbox' checked /> Alerte</label></div>
+              <div><label><input type='checkbox' checked /> Panne</label></div>
+              <div><label><input type='checkbox' /> Facture</label></div>
+              <h4 class='font-semibold mt-4'>Langue</h4>
+              <select class='p-2 border rounded w-full'><option>Français</option><option>English</option><option>Malagasy</option></select>
+              <h4 class='font-semibold mt-4'>Thème</h4>
+              <div class='flex gap-2'><button class='px-3 py-2 border rounded'>Clair</button><button class='px-3 py-2 border rounded'>Sombre</button><button class='px-3 py-2 border rounded'>Système</button></div>
+            </div>
+
+            <div>
+              <h4 class='font-semibold'>Contacts</h4>
+              <input placeholder='Téléphone' class='p-2 border rounded w-full' />
+              <input placeholder='Email secours' class='p-2 border rounded w-full mt-2' />
+            </div>
+            <div>
+              <h4 class='font-semibold'>Affichage</h4>
+              <div>Unité: <select class='p-2 border rounded'><option>kWh</option><option>Wh</option></select></div>
+              <div class='mt-2'>Format date: <select class='p-2 border rounded'><option>DD/MM/YYYY</option><option>YYYY-MM-DD</option></select></div>
+              <div class='mt-2'>Éléments par page: <input type='number' class='p-2 border rounded w-24' value='10' /></div>
+            </div>
+
+            <div>
+              <h4 class='font-semibold'>Sécurité</h4>
+              <div><label><input type='checkbox' /> Double authentification</label></div>
+              <div class='mt-2'>Historique connexions (simulation)</div>
+              <button class='mt-2 px-3 py-2 bg-red-500 text-white rounded'>Déconnecter tous les appareils</button>
+            </div>
+
+            <div>
+              <h4 class='font-semibold'>Confidentialité</h4>
+              <button class='px-3 py-2 bg-gray-200 rounded'>Télécharger mes données</button>
+              <button class='px-3 py-2 bg-red-200 rounded mt-2'>Demander suppression</button>
+            </div>
+
+            <div>
+              <h4 class='font-semibold'>Avancé (Gestionnaire / Autorité)</h4>
+              <div>Seuils par défaut, SLA, devises</div>
+              <div class='mt-2'>Gestion des rôles et permissions</div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // UI events
+    document.getElementById('toggleSidebar').addEventListener('click',()=>{
+      const s = document.getElementById('sidebar'); s.classList.toggle('sidebar-closed');
+    });
+    document.getElementById('profileBtn').addEventListener('click',()=>document.getElementById('profileMenu').classList.toggle('hidden'));
+    document.querySelectorAll('.profileSwitch').forEach(b=>b.addEventListener('click',(e)=>{ currentProfile = e.target.dataset.role; renderMenu(currentProfile); navigateTo(profileMenus[currentProfile][0].key); document.getElementById('profileMenu').classList.add('hidden'); }));
+    document.getElementById('settingsBtn').addEventListener('click',()=>renderSettings());
+
+    // initial render
+    renderMenu(currentProfile);
+    navigateTo(profileMenus[currentProfile][0].key);
+  </script>
+</body>
+</html>
